@@ -1,0 +1,137 @@
+// GPL-2.0-or-later. Classic Doom map records, p_setup.c and doomdata.h.
+namespace doomport
+
+pub const NONE: u64 = 65535
+@derive(Copy)
+pub struct Edge {
+    ax: f64, ay: f64, dx: f64, dy: f64, front: u64, back: u64,
+    len: f64, flags: u64, action: u64, group: u64
+}
+@derive(Copy)
+pub struct Side { x: f64, y: f64, top: u64, bottom: u64, mid: u64, sector: u64 }
+@derive(Copy)
+pub struct Room { low: f64, high: f64, floor_pic: u64, ceil_pic: u64, light: u64, group: u64, special: u64, target: f64 }
+@derive(Copy)
+pub struct Thing { x: f64, y: f64, kind: u64, hp: i64, delay: i64, z: f64, pic: u64 }
+@derive(Copy)
+pub struct Node { x:f64,y:f64,dx:f64,dy:f64,right:u64,left:u64 }
+pub struct Level {
+    nodes: Vec<Node>, leaves: Vec<u64>,
+    x: f64, y: f64, yaw: f64, lines: Vec<Edge>, rooms: Vec<Room>, sides: Vec<Side>,
+    things: Vec<Thing>, links: Vec<Vec<u64>>, valid: bool
+}
+
+pub fn orient(e: Edge, x: f64, y: f64) -> u64 {
+    if e.dx*(y-e.ay) <= e.dy*(x-e.ax) { e.front } else { e.back }
+}
+pub fn cross_at(e: Edge, x: f64, y: f64, vx: f64, vy: f64) -> f64 {
+    let det = vx*e.dy - vy*e.dx
+    if det.abs() < 0.0000001 { return -1.0 }
+    let u = ((e.ax-x)*vy - (e.ay-y)*vx)/det
+    if u < -0.00000001 || u > 1.00000001 { return -1.0 }
+    ((e.ax-x)*e.dy - (e.ay-y)*e.dx)/det
+}
+// R_PointInSubsector. Child bit 15 selects a leaf; cap traversal on corrupt trees.
+pub fn locate(nodes:[Node],leaves:[u64],x:f64,y:f64) -> u64 {
+    let k:u64=if nodes.len()==0 { 32768 } else { nodes.len()-1 }
+    for depth in 0..nodes.len()+1 {
+        if k&32768!=0 {
+            let id=k&32767
+            if id>=leaves.len() { return NONE }
+            return leaves[id]
+        }
+        if k>=nodes.len() { return NONE }
+        let n=nodes[k]
+        let right=if n.dx==0.0 { (x>n.x)==(n.dy>0.0) } else if n.dy==0.0 { (y<=n.y)==(n.dx>0.0) } else { (x-n.x)*n.dy>(y-n.y)*n.dx }
+        k=if right { n.right } else { n.left }
+    }
+    NONE
+}
+pub fn sector_at(w: Level, x: f64, y: f64) -> u64 {
+    let leaf=locate(w.nodes,w.leaves,x,y)
+    if leaf!=NONE { return leaf }
+    let best = 1.0e9
+    let id: u64 = 0
+    for e in w.lines {
+        let t = cross_at(e,x,y,1.0,0.000031)
+        if t > 0.0 && t < best {
+            let side = orient(e,x,y)
+            if side != NONE { best = t; id = w.sides[side].sector }
+        }
+    }
+    id
+}
+pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
+    let w = Level { x:0.0, y:0.0, yaw:0.0, nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+    if m+8 >= d.len() { return w }
+    let things = d[m+1]
+    let lines = d[m+2]
+    let sides = d[m+3]
+    let v = d[m+4]
+    let rooms = d[m+8]
+    if things.name != tag("THINGS") || lines.name != tag("LINEDEFS") || sides.name != tag("SIDEDEFS") || v.name != tag("VERTEXES") || rooms.name != tag("SECTORS") { return w }
+    if rooms.size%26 != 0 || lines.size%14 != 0 || sides.size%30 != 0 || v.size%4 != 0 || things.size%10 != 0 { return w }
+    for i in 0..rooms.size/26 {
+        let p = rooms.pos+i*26
+        let high = signed(b,p+2).to_f64()
+        w.rooms.push(Room { low:signed(b,p).to_f64(),high,floor_pic:name8(b,p+4),ceil_pic:name8(b,p+12),light:word(b,p+20),special:word(b,p+22),group:word(b,p+24),target:high })
+        w.links.push([])
+    }
+    for i in 0..sides.size/30 {
+        let p = sides.pos+i*30
+        let sector = word(b,p+28)
+        if sector >= w.rooms.len() { return w }
+        w.sides.push(Side { x:signed(b,p).to_f64(),y:signed(b,p+2).to_f64(),top:name8(b,p+4),bottom:name8(b,p+12),mid:name8(b,p+20),sector })
+    }
+    for i in 0..lines.size/14 {
+        let p = lines.pos+i*14
+        let a = v.pos+4*word(b,p)
+        let z = v.pos+4*word(b,p+2)
+        if a+4>v.pos+v.size || z+4>v.pos+v.size { return w }
+        let ax = signed(b,a).to_f64()
+        let ay = signed(b,a+2).to_f64()
+        let dx = signed(b,z).to_f64()-ax
+        let dy = signed(b,z+2).to_f64()-ay
+        let front = word(b,p+10)
+        let back = word(b,p+12)
+        if front>=w.sides.len() || (back!=NONE && back>=w.sides.len()) { return w }
+        let room = w.sides[front].sector
+        w.links[room].push(i)
+        if back!=NONE && w.sides[back].sector!=room { let next = w.sides[back].sector; w.links[next].push(i) }
+        w.lines.push(Edge { ax,ay,dx,dy,front,back,len:(dx*dx+dy*dy).sqrt(),flags:word(b,p+4),action:word(b,p+6),group:word(b,p+8) })
+    }
+    if w.rooms.len()==0 || w.lines.len()==0 || w.lines.len()>=NONE { return w }
+    let segs=d[m+5]
+    let subs=d[m+6]
+    let nodes=d[m+7]
+    if segs.name!=tag("SEGS") || subs.name!=tag("SSECTORS") || nodes.name!=tag("NODES") { return w }
+    if nodes.size%28!=0 || subs.size%4!=0 || segs.size%12!=0 || nodes.size/28>32768 { return w }
+    for i in 0..subs.size/4 {
+        let q=segs.pos+12*word(b,subs.pos+4*i+2)
+        if q+12>segs.pos+segs.size || word(b,q+6)>=w.lines.len() { return w }
+        let line=w.lines[word(b,q+6)]
+        let side=if word(b,q+8)==0 { line.front } else { line.back }
+        if side==NONE { return w }
+        let room=w.sides[side].sector
+        w.leaves.push(room)
+    }
+    for i in 0..nodes.size/28 {
+        let q=nodes.pos+i*28
+        w.nodes.push(Node { x:signed(b,q).to_f64(),y:signed(b,q+2).to_f64(),dx:signed(b,q+4).to_f64(),dy:signed(b,q+6).to_f64(),right:word(b,q+24),left:word(b,q+26) })
+    }
+    let spawn = false
+    for i in 0..things.size/10 {
+        let p = things.pos+i*10
+        let kind = word(b,p+6)
+        let x = signed(b,p).to_f64()
+        let y = signed(b,p+2).to_f64()
+        if kind == 1 { w.x=x; w.y=y; w.yaw=signed(b,p+4).to_f64()*std.f64.PI/180.0; spawn=true }
+        else if word(b,p+8)&18 == 2 {
+            let hp: i64 = if kind==3001 { 60 } else if kind==3002 || kind==58 { 150 } else if kind==3004 { 20 } else if kind==9 { 30 } else { 0 }
+            let z = w.rooms[sector_at(w,x,y)].low
+            w.things.push(Thing { x,y,kind,hp,delay:0,z,pic:0 })
+        }
+    }
+    w.valid = spawn && w.lines.len()>0 && w.rooms.len()>0
+    w
+}

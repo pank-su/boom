@@ -1,0 +1,86 @@
+// GPL-2.0-or-later. Sprite projection and classic 320x200 overlay.
+namespace doomport
+
+pub fn blit(mut f:Frame,img:Image,rgb:[u32],x:i64,y:i64,width:i64,height:i64,dist:f64,k:u64) {
+    if width<=0 || height<=0 { return }
+    let limit:u64=if dist<0.0 { 200 } else { 168 }
+    let x0=bound(x,0,320)
+    let x1=bound(x+width,0,320)
+    let y0=bound(y,0,limit)
+    let y1=bound(y+height,0,limit)
+    for j in y0..y1 {
+        let row_start=(j.to_i64()-y).to_u64()*img.h/height.to_u64()*img.w
+        for i in x0..x1 {
+            let p=j*320+i
+            if dist>=f.depth[p] { continue }
+            let c=img.data[row_start+(i.to_i64()-x).to_u64()*img.w/width.to_u64()].to_u64()
+            if c!=256 { f.color[p]=rgb[k+c]; f.depth[p]=dist }
+        }
+    }
+}
+priv fn hud(mut f:Frame,a:Art,name:u64,x:i64,y:i64) {
+    let id=picture(a,name)
+    if id==0 { return }
+    let s=a.images[id]
+    blit(mut f,s,a.rgb,x,y,s.w.to_i64(),s.h.to_i64(),-2.0,0)
+}
+priv fn digits(mut f:Frame,a:Art,x:i64,amount:i64) {
+    let n=amount
+    let xpos=x
+    loop {
+        let digit=n%10
+        let id=tag("STTNUM0")+(digit.to_u64()<<48)
+        hud(mut f,a,id,xpos-14,171)
+        xpos-=14
+        n=n/10
+        if n==0 { break }
+    }
+}
+pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
+    let eye=p.z+41.0+1.6*p.bob.sin()
+    view_level(mut f,a,w,eye)
+    let dx=w.yaw.cos()
+    let dy=w.yaw.sin()
+    for mob in w.things {
+        if mob.pic==0 { continue }
+        let x=mob.x-w.x
+        let y=mob.y-w.y
+        let d=x*dx+y*dy
+        let side=x*dy-y*dx
+        if d<4.0 || side.abs()>d+72.0 { continue }
+        let img=a.images[mob.pic]
+        let sx=(160.0+(side-img.left.to_f64())*160.0/d).floor().to_i64()
+        let sy=row(mob.z+img.top.to_f64(),eye,d)
+        let k=shade(224,d)
+        blit(mut f,img,a.rgb,sx,sy,(160.0*img.w.to_f64()/d).ceil().to_i64(),(176.0*img.h.to_f64()/d).ceil().to_i64(),d,k)
+    }
+    let gun=if p.armed {
+        if p.cooldown>20 { tag("SHTGB0") } else { tag("SHTGA0") }
+    } else if p.cooldown>=11 { tag("PISGB0") } else if p.cooldown>=7 { tag("PISGC0") } else if p.cooldown>=4 { tag("PISGD0") } else { tag("PISGA0") }
+    if p.hp>0 {
+        let g=a.images[picture(a,gun)]
+        let gx=(p.bob.cos()*4.0).to_i64()
+        let gy=(p.bob.sin().abs()*4.0).to_i64()-8
+        blit(mut f,g,a.rgb,gx-g.left,gy-g.top,g.w.to_i64(),g.h.to_i64(),0.0,0)
+        if (p.armed && p.cooldown>=28) || (!p.armed && p.cooldown>=12) {
+            let name=if p.armed { tag("SHTFA0") } else { tag("PISFA0") }
+            let s=a.images[picture(a,name)]
+            blit(mut f,s,a.rgb,gx-s.left,gy-s.top,s.w.to_i64(),s.h.to_i64(),-0.5,0)
+        }
+    }
+    for i:u64 in 0..53760 {
+        if f.depth[i]<=0.0 { f.depth[i]=0.01 }
+        if p.pain>0 || p.hp==0 { f.color[i]=((f.color[i]>>1)&0x7f7f7f)+0x700000 }
+        else if p.bonus>0 { f.color[i]=((f.color[i]>>1)&0x7f7f7f)+0x645010 }
+    }
+    for i:u64 in 53760..64000 { f.color[i]=0; f.depth[i]=1000.0 }
+    hud(mut f,a,tag("STBAR"),0,168)
+    for i:u64 in 53760..64000 { f.depth[i]=0.0 }
+    hud(mut f,a,tag("STARMS"),104,168)
+    hud(mut f,a,tag("STFST00"),148,170)
+    hud(mut f,a,tag("STTPRCNT"),90,171)
+    hud(mut f,a,tag("STTPRCNT"),221,171)
+    digits(mut f,a,44,if p.armed { p.shells } else { p.bullets })
+    digits(mut f,a,90,p.hp)
+    digits(mut f,a,221,p.armor)
+}

@@ -1,0 +1,26 @@
+namespace doomport
+
+pub fn key(scan: u32) -> u32 {
+    if scan == 26 || scan == 82 { return 0xad }
+    if scan == 22 || scan == 81 { return 0xaf }
+    if scan == 4 { return 0xa0 }
+    if scan == 7 { return 0xa1 }
+    if scan == 80 { return 0xac }
+    if scan == 79 { return 0xae }
+    if scan == 224 || scan == 228 { return 0xa3 }
+    if scan == 44 || scan == 8 { return 0xa2 }
+    if scan == 225 || scan == 229 { return 0xb6 }
+    if scan == 226 || scan == 230 { return 0xb8 }
+    if scan == 40 { return 13 }
+    if scan == 41 { return 27 }
+    if scan == 42 { return 127 }
+    if scan == 43 { return 9 }
+    if scan == 45 { return 45 }
+    if scan == 46 { return 61 }
+    if scan >= 4 && scan <= 29 { return scan + 93 }
+    if scan >= 30 && scan <= 38 { return scan + 19 }
+    if scan == 39 { return 48 }
+    if scan >= 58 && scan <= 67 { return scan + 129 }
+    if scan == 68 || scan == 69 { return scan + 147 }
+    0
+}

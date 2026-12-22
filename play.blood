@@ -1,0 +1,182 @@
+// GPL-2.0-or-later. One simulation step is 1/35 s, independent of presentation.
+namespace doomport
+
+@derive(Copy)
+pub struct Player {
+    z:f64, hp:i64, armor:i64, bullets:i64, shells:i64, shotgun:bool, armed:bool,
+    cooldown:i64, pain:i64, bonus:i64, kills:i64, index:u64, tic:u64, sound:u64,
+    keys:u64, done:bool, bob:f64
+}
+pub fn player(z:f64) -> Player {
+    Player { z,hp:100,armor:0,bullets:50,shells:0,shotgun:false,armed:false,cooldown:0,pain:0,bonus:0,kills:0,index:0,tic:0,sound:0,keys:0,done:false,bob:0.0 }
+}
+pub fn passable(flags:u64,from_z:f64,low:f64,high:f64) -> bool {
+    flags&1==0 && low-from_z<=24.0 && high-std.num.max(from_z,low)>=56.0
+}
+pub fn clear_path(w:Level,x:f64,y:f64,z:f64,tx:f64,ty:f64,tz:f64) -> bool {
+    for e in w.lines {
+        let t=cross_at(e,x,y,tx-x,ty-y)
+        if t<=0.00001 || t>=0.99999 { continue }
+        if e.back==NONE { return false }
+        let a=w.rooms[w.sides[e.front].sector]
+        let b=w.rooms[w.sides[e.back].sector]
+        let h=z+(tz-z)*t
+        if h<=std.num.max(a.low,b.low) || h>=std.num.min(a.high,b.high) { return false }
+    }
+    true
+}
+pub fn can_step(w:Level,x:f64,y:f64,px:f64,py:f64,z:f64) -> bool {
+    for e in w.lines {
+        if e.len<0.001 || (px-e.ax).abs()>e.dx.abs()+14.0 || (py-e.ay).abs()>e.dy.abs()+14.0 { continue }
+        let k=std.num.clamp(((px-e.ax)*e.dx+(py-e.ay)*e.dy)/(e.len*e.len),0.0,1.0)
+        let a=e.ax+e.dx*k
+        let b=e.ay+e.dy*k
+        let nd=(px-a)*(px-a)+(py-b)*(py-b)
+        if nd>=196.0 || nd>=(x-a)*(x-a)+(y-b)*(y-b) { continue }
+        if e.back==NONE { return false }
+        let left=w.rooms[w.sides[e.front].sector]
+        let right=w.rooms[w.sides[e.back].sector]
+        if !passable(e.flags,z,std.num.max(left.low,right.low),std.num.min(left.high,right.high)) { return false }
+    }
+    true
+}
+pub fn fire(mut p:Player) -> bool {
+    if p.cooldown>0 || p.hp<=0 { return false }
+    if p.armed && p.shells>0 {
+        p.shells-=1; p.cooldown=30; p.sound=tag("DSSHOTGN")
+    } else {
+        if p.bullets==0 { return false }
+        p.armed=false; p.bullets-=1; p.cooldown=14; p.sound=tag("DSPISTOL")
+    }
+    true
+}
+pub fn damage(mut p:Player,amount:i64) {
+    let soak=std.num.min(p.armor,amount/3)
+    p.armor-=soak
+    p.hp=std.num.max(0i64,p.hp-amount+soak)
+    p.pain=6
+    p.sound=tag("DSPLPAIN")
+}
+pub fn attack(mut w:Level,mut p:Player,a:Art) {
+    if !fire(mut p) { return }
+    let rounds:u64=if p.armed { 7 } else { 1 }
+    for pellet in 0..rounds {
+        let offset=if p.armed { (random(mut p.index)-128).to_f64()/1700.0 } else { 0.0 }
+        let dx=(w.yaw+offset).cos()
+        let dy=(w.yaw+offset).sin()
+        let best=2048.0
+        let id=w.things.len()
+        for i in 0..w.things.len() {
+            let mob=w.things[i]
+            if mob.hp<=0 { continue }
+            let x=mob.x-w.x
+            let y=mob.y-w.y
+            let d=x*dx+y*dy
+            if d>0.0 && d<best && (x*dy-y*dx).abs()<20.0 && clear_path(w,w.x,w.y,p.z+41.0,mob.x,mob.y,mob.z+36.0) { best=d; id=i }
+        }
+        if id<w.things.len() {
+            let mob=w.things[id]
+            mob.hp-=5*(1+random(mut p.index)%3)
+            mob.delay=12
+            if mob.hp<=0 {
+                p.kills+=1
+                let corpse=match mob.kind { 3001 => "TROOM0", 9 => "SPOSL0", 3002 => "SARGN0", 58 => "SARGN0", _ => "POSSL0" }
+                mob.pic=picture(a,tag(corpse))
+                mob.kind=0
+            }
+            w.things[id]=mob
+        }
+    }
+}
+pub fn pickup(mut p:Player,kind:u64) -> bool {
+    if kind==2011 || kind==2012 {
+        if p.hp>=100 { return false }
+        let add:i64=if kind==2011 { 10 } else { 25 }
+        p.hp=std.num.min(100i64,p.hp+add)
+    } else if kind==2013 { p.hp=std.num.min(p.hp+100,200i64) }
+    else if kind==2014 { p.hp=std.num.min(p.hp+1,200i64) }
+    else if kind==2015 { p.armor=std.num.min(p.armor+1,200i64) }
+    else if kind==2018 || kind==2019 { p.armor=if kind==2018 { 100 } else { 200 } }
+    else if kind==2007 || kind==2048 { p.bullets=std.num.min(200i64,p.bullets+if kind==2007 { 10 } else { 50 }) }
+    else if kind==2008 || kind==2049 { p.shells=std.num.min(50i64,p.shells+if kind==2008 { 4 } else { 20 }) }
+    else if kind==2001 { p.shells=std.num.min(50i64,p.shells+8); p.shotgun=true; p.armed=true; p.cooldown=0 }
+    else if kind==5 { p.keys=p.keys|1 }
+    else if kind==6 { p.keys=p.keys|2 }
+    else if kind==13 { p.keys=p.keys|4 }
+    else { return false }
+    p.bonus=5; p.sound=tag("DSITEMUP")
+    true
+}
+pub fn interact(mut w:Level,mut p:Player) {
+    let nearest=72.0
+    let id=NONE
+    for i in 0..w.lines.len() {
+        let e=w.lines[i]
+        let d=cross_at(e,w.x,w.y,w.yaw.cos(),w.yaw.sin())
+        if d>0.0 && d<nearest && (e.action!=0 || e.back==NONE) { nearest=d; id=i }
+    }
+    if id==NONE { return }
+    let e=w.lines[id]
+    if e.action==11 || e.action==51 { p.done=true; return }
+    if e.action==0 { return }
+    if (e.action==26 || e.action==32) && p.keys&1==0 { return }
+    if (e.action==27 || e.action==34) && p.keys&2==0 { return }
+    if (e.action==28 || e.action==33) && p.keys&4==0 { return }
+    let here=w.rooms[sector_at(w,w.x,w.y)]
+    for i in 0..w.rooms.len() {
+        if (e.group!=0 && w.rooms[i].group==e.group) || (e.group==0 && e.back!=NONE && w.sides[e.back].sector==i) {
+            let r=w.rooms[i]
+            if r.high-r.low<56.0 { r.target=here.high-4.0; p.sound=tag("DSDOROPN") }
+            else if e.action==62 || e.action==21 { r.low=here.low }
+            w.rooms[i]=r
+        }
+    }
+}
+pub fn step(mut w:Level,mut p:Player,a:Art,forward:f64,strafe:f64,turn:f64,shoot:bool,use_key:bool) {
+    p.sound=0
+    if p.hp<=0 || p.done { return }
+    p.tic+=1
+    if p.cooldown>0 { p.cooldown-=1 }
+    if p.pain>0 { p.pain-=1 }
+    if p.bonus>0 { p.bonus-=1 }
+    w.yaw+=turn
+    for r in mut w.rooms { if r.high<r.target { r.high=std.num.min(r.target,r.high+2.0) } }
+    if forward!=0.0 || strafe!=0.0 {
+        let dx=w.yaw.cos()
+        let dy=w.yaw.sin()
+        let x=w.x+dx*forward+dy*strafe
+        let y=w.y+dy*forward-dx*strafe
+        if can_step(w,w.x,w.y,x,w.y,p.z) { w.x=x }
+        if can_step(w,w.x,w.y,w.x,y,p.z) { w.y=y }
+        p.bob+=0.34
+    }
+    let sec=w.rooms[sector_at(w,w.x,w.y)]
+    p.z=std.num.max(sec.low,p.z-7.0)
+    if p.tic%32==0 && (sec.special==5 || sec.special==7 || sec.special==16) { damage(mut p,5) }
+    if use_key { interact(mut w,mut p) }
+    if shoot { attack(mut w,mut p,a) }
+    for i in 0..w.things.len() {
+        let t=w.things[i]
+        if t.kind==0 { continue }
+        let x=w.x-t.x
+        let y=w.y-t.y
+        let dist=(x*x+y*y).sqrt()
+        if t.hp>0 {
+            if t.delay>0 { t.delay-=1 }
+            if p.tic%3==i%3 && dist<850.0 && clear_path(w,w.x,w.y,p.z+40.0,t.x,t.y,t.z+38.0) {
+                let melee=t.kind==3002 || t.kind==58
+                if t.delay==0 && (dist<52.0 || (!melee && dist<420.0)) {
+                    if random(mut p.index)%4!=0 { damage(mut p,3+random(mut p.index)%10) }
+                    t.delay=45+random(mut p.index)%50
+                }
+                if dist>42.0 {
+                    let speed=if melee { 6.5 } else { 3.5 }
+                    let xx=t.x+x*speed/dist
+                    let yy=t.y+y*speed/dist
+                    if can_step(w,t.x,t.y,xx,yy,t.z) { t.x=xx; t.y=yy; t.z=w.rooms[sector_at(w,xx,yy)].low }
+                }
+            }
+        } else if dist<30.0 && (p.z-t.z).abs()<28.0 && pickup(mut p,t.kind) { t.kind=0; t.pic=0 }
+        w.things[i]=t
+    }
+}

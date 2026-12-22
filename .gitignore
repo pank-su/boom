@@ -1,0 +1,10 @@
+.blood/
+lib/
+boom
+*.wad
+*.WAD
+*.lmp
+*.raw
+*.dylib
+__pycache__/
+.DS_Store

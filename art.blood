@@ -1,0 +1,131 @@
+// GPL-2.0-or-later. Doom patches, flats, light tables and composite textures.
+namespace doomport
+
+pub struct Image { w:u64, h:u64, data:Vec<u16>, left:i64, top:i64 }
+pub struct Art { images: Vec<Image>, ids:Map<u64,u64>, rgb:Vec<u32>, sky:u64 }
+
+pub fn blank(w:u64,h:u64) -> Image {
+    Image { w,h,data:Vec.filled<u16>(w*h,256),left:0,top:0 }
+}
+pub fn stamp(mut img:Image,b:[u8],ox:i64,oy:i64) {
+    if b.len()<8 { return }
+    let w=word(b,0)
+    if 8+w*4>b.len() { return }
+    for col in 0..w {
+        let x=col.to_i64()+ox
+        if x<0 || x>=img.w.to_i64() { continue }
+        let p=longword(b,8+col*4)
+        while p+3<b.len() && b[p]!=255 {
+            let y=b[p].to_i64()+oy
+            let n=b[p+1].to_u64()
+            if p+n+4>b.len() { break }
+            for j in 0..n {
+                let yy=y+j.to_i64()
+                if yy>=0 && yy<img.h.to_i64() { img.data[yy.to_u64()*img.w+x.to_u64()]=b[p+3+j].to_u16() }
+            }
+            p+=n+4
+        }
+    }
+}
+pub fn put(mut a:Art,n:u64,move img:Image) {
+    let i=a.images.len()
+    a.ids.insert(n,i)
+    a.images.push(move img)
+}
+pub fn picture(a:Art,n:u64) -> u64 { a.ids.lookup(n) ?? 0 }
+pub fn sprite(mut a:Art,b:[u8],d:[Lump],n:u64) -> u64 {
+    if a.ids.contains(n) { return picture(a,n) }
+    let l=lump(d,n)
+    if l.size<8 { return 0 }
+    let w=word(b,l.pos)
+    let h=word(b,l.pos+2)
+    if w==0 || h==0 || w>1024 || h>1024 { return 0 }
+    let img=blank(w,h)
+    img.left=signed(b,l.pos+4)
+    img.top=signed(b,l.pos+6)
+    stamp(mut img,b[l.pos..l.pos+l.size],0,0)
+    put(mut a,n,move img)
+    picture(a,n)
+}
+pub fn composite(mut a:Art,b:[u8],d:[Lump],names:Lump,t:Lump) {
+    if t.size<4 || names.size<4 { return }
+    let n=longword(b,t.pos)
+    if n*4+4>t.size { return }
+    for i in 0..n {
+        let p=t.pos+longword(b,t.pos+4+i*4)
+        if p+22>t.pos+t.size { continue }
+        let w=word(b,p+12)
+        let h=word(b,p+14)
+        let count=word(b,p+20)
+        if w==0 || h==0 || w>2048 || h>1024 || p+22+10*count>t.pos+t.size { continue }
+        let img=blank(w,h)
+        for j in 0..count {
+            let q=p+22+j*10
+            let id=word(b,q+4)
+            if id*8+12>names.size { continue }
+            let src=lump(d,name8(b,names.pos+4+id*8))
+            if src.size>0 { stamp(mut img,b[src.pos..src.pos+src.size],signed(b,q),signed(b,q+2)) }
+        }
+        put(mut a,name8(b,p),move img)
+    }
+}
+pub fn flat(mut a:Art,b:[u8],d:[Lump],n:u64) -> u64 {
+    if n==tag("F_SKY1") { return a.sky }
+    if a.ids.contains(n) { return picture(a,n) }
+    let l=lump(d,n)
+    if l.size<4096 { return 0 }
+    let img=blank(64,64)
+    for i:u64 in 0..4096 { img.data[i]=b[l.pos+i].to_u16() }
+    put(mut a,n,move img)
+    picture(a,n)
+}
+pub fn thing_name(n:u64) -> u64 {
+    match n {
+        3004 => tag("POSSA1"), 9 => tag("SPOSA1"), 3001 => tag("TROOA1"),
+        3002 => tag("SARGA1"), 58 => tag("SARGA1"), 3003 => tag("BOSSA1"),
+        3005 => tag("HEADA1"), 3006 => tag("SKULA1"), 65 => tag("CPOSA1"),
+        5 => tag("BKEYA0"), 6 => tag("YKEYA0"), 13 => tag("RKEYA0"),
+        2001 => tag("SHOTA0"), 2002 => tag("MGUNA0"), 2003 => tag("LAUNA0"),
+        2004 => tag("PLASA0"), 2005 => tag("CSAWA0"), 2007 => tag("CLIPA0"),
+        2008 => tag("SHELA0"), 2010 => tag("ROCKA0"), 2011 => tag("STIMA0"),
+        2012 => tag("MEDIA0"), 2013 => tag("SOULA0"), 2014 => tag("BON1A0"),
+        2015 => tag("BON2A0"), 2018 => tag("ARM1A0"), 2019 => tag("ARM2A0"),
+        2028 => tag("COLUA0"), 2035 => tag("BAR1A0"), 2048 => tag("AMMOA0"),
+        2049 => tag("SBOXA0"), 8 => tag("BPAKA0"), 15 => tag("PLAYN0"),
+        18 => tag("POSSL0"), 10 => tag("PLAYW0"), 48 => tag("ELECA0"),
+        _ => 0,
+    }
+}
+pub fn assets(b:[u8],d:[Lump],mut w:Level) -> Art {
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let base=blank(1,1)
+    base.data[0]=0
+    put(mut a,0,move base)
+    let pal=lump(d,tag("PLAYPAL"))
+    let cmap=lump(d,tag("COLORMAP"))
+    if pal.size<768 || cmap.size<8192 { return a }
+    for i:u64 in 0..8192 {
+        let p=pal.pos+3*b[cmap.pos+i].to_u64()
+        a.rgb.push((b[p].to_u32()<<16) | (b[p+1].to_u32()<<8) | b[p+2].to_u32())
+    }
+    let names=lump(d,tag("PNAMES"))
+    composite(mut a,b,d,names,lump(d,tag("TEXTURE1")))
+    composite(mut a,b,d,names,lump(d,tag("TEXTURE2")))
+    let sky=sprite(mut a,b,d,tag("SKY1"))
+    a.sky=sky
+    for r in mut w.rooms {
+        r.floor_pic=flat(mut a,b,d,r.floor_pic)
+        r.ceil_pic=flat(mut a,b,d,r.ceil_pic)
+    }
+    for s in mut w.sides {
+        s.mid=picture(a,s.mid)
+        s.top=picture(a,s.top)
+        s.bottom=picture(a,s.bottom)
+    }
+    for t in mut w.things { t.pic=sprite(mut a,b,d,thing_name(t.kind)) }
+    for n in ["PISGA0","PISGB0","PISGC0","PISGD0","PISFA0","STBAR","STARMS","STFST00","STTPRCNT","POSSL0","SPOSL0","TROOM0","SARGN0","SHTGA0","SHTGB0","SHTFA0","SHTFB0"] {
+        let _ = sprite(mut a,b,d,tag(n))
+    }
+    for i:u64 in 0..10 { let _ = sprite(mut a,b,d,tag("STTNUM$i")) }
+    a
+}

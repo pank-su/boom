@@ -1,0 +1,49 @@
+// GPL-2.0-or-later. North-up automap and the ordinary (non-secret) map sequence.
+namespace doomport
+
+pub fn map_line(mut f:Frame,x0:i64,y0:i64,x1:i64,y1:i64,c:u32) {
+    if (x0<0 && x1<0) || (y0<0 && y1<0) || (x0>=320 && x1>=320) || (y0>=168 && y1>=168) { return }
+    let dx=(x1-x0).abs()
+    let dy=-(y1-y0).abs()
+    let sx:i64=if x0<x1 { 1 } else { -1 }
+    let sy:i64=if y0<y1 { 1 } else { -1 }
+    let err=dx+dy
+    let x=x0
+    let y=y0
+    loop {
+        if x>=0 && x<320 && y>=0 && y<168 { f.color[(y*320+x).to_u64()]=c }
+        if x==x1 && y==y1 { break }
+        let twice=2*err
+        if twice>=dy { err+=dy; x+=sx }
+        if twice<=dx { err+=dx; y+=sy }
+    }
+}
+pub fn automap(mut f:Frame,w:Level,scale:f64) {
+    for i:u64 in 0..53760 { f.color[i]=0x100f12 }
+    for e in w.lines {
+        if e.flags&128!=0 { continue }
+        let c:u32=if e.action==11 || e.action==52 { 0x55ff77 } else if e.action!=0 { 0xffc843 } else if e.back==NONE { 0xfa5148 } else { 0x594c49 }
+        let x=160.0+(e.ax-w.x)*scale
+        let y=84.0-(e.ay-w.y)*scale
+        map_line(mut f,x.to_i64(),y.to_i64(),(x+e.dx*scale).to_i64(),(y-e.dy*scale).to_i64(),c)
+    }
+    let vx=w.yaw.cos()
+    let vy=w.yaw.sin()
+    let x=160+(10.0*vx).to_i64()
+    let y=84-(10.0*vy).to_i64()
+    map_line(mut f,x,y,160-(5.0*vx+4.0*vy).to_i64(),84+(5.0*vy-4.0*vx).to_i64(),0xffffff)
+    map_line(mut f,x,y,160-(5.0*vx-4.0*vy).to_i64(),84+(5.0*vy+4.0*vx).to_i64(),0xffffff)
+}
+pub fn next_map(name:str) -> str {
+    if name.len()==4 && name.byte(0)==69 && name.byte(2)==77 {
+        let e=name.byte(1).to_i64()-48
+        let n=name.byte(3).to_i64()-48
+        if e>0 && e<10 && n>=1 && n<8 { return "E${e}M${n+1}" }
+    }
+    if name.len()==5 && name.starts_with("MAP") {
+        let n=std.num.parse_u64(name[3..5]) ?? 0
+        if n>0 && n<9 { return "MAP0${n+1}" }
+        if n>=9 && n<30 { return "MAP${n+1}" }
+    }
+    ""
+}

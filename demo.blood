@@ -1,0 +1,38 @@
+// Classic short-tic, single-player LMP input (G_ReadDemoTiccmd).
+namespace doomport
+@derive(Copy)
+pub struct Command { forward:i64, strafe:i64, turn:i64, buttons:u8 }
+priv fn signed_byte(n:u8) -> i64 { if n>=128 { n.to_i64()-256 } else { n.to_i64() } }
+pub fn read_cmd(b:[u8],i:u64) -> Option<Command> {
+    if i+4>b.len() || b[i]==128 { return .None }
+    .Some(Command { forward:signed_byte(b[i]),strafe:signed_byte(b[i+1]),turn:signed_byte(b[i+2]),buttons:b[i+3] })
+}
+pub fn timedemo(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8]) -> u8 needs { Sdl,std.sys.Stdio } fails { std.sys.IoError } {
+    if b.len()<14 || b[0]!=109 || b[9]!=1 || b[10]!=0 || b[11]!=0 || b[12]!=0 || b[b.len()-1]!=128 || (b.len()-14)%4!=0 { return 2 }
+    let start=Sdl.now()
+    let i:u64=13
+    let sum:u64=0
+    let moving:u64=0
+    let vx:f64=0.0
+    let vy:f64=0.0
+    while read_cmd(b,i) is .Some(c) {
+        let turn=c.turn.to_f64()*std.f64.TAU/256.0
+        let dx=(w.yaw+turn).cos()
+        let dy=(w.yaw+turn).sin()
+        vx=vx*0.90625+(c.forward.to_f64()*dx+c.strafe.to_f64()*dy)/32.0
+        vy=vy*0.90625+(c.forward.to_f64()*dy-c.strafe.to_f64()*dx)/32.0
+        let ox=w.x
+        let oy=w.y
+        step(mut w,mut p,a,vx*dx+vy*dy,vx*dy-vy*dx,turn,c.buttons&1!=0,c.buttons&2!=0)
+        if ox!=w.x || oy!=w.y { moving+=1 }
+        if ox==w.x { vx=0.0 }
+        if oy==w.y { vy=0.0 }
+        draw(mut f,w,a,p)
+        sum=sum.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()
+        i+=4
+    }
+    let elapsed=Sdl.now()-start
+    if i!=b.len()-1 { return 2 }
+    std.sys.Stdio.write_out("frames=${(i-13)/4} ns=$elapsed checksum=$sum moving=$moving simulated=${p.tic} kills=${p.kills} hp=${p.hp}\n")?
+    0
+}

@@ -1,0 +1,115 @@
+// GPL-2.0-or-later. Column renderer. Portals clip the range of rows left to draw.
+namespace doomport
+
+pub struct Frame { color: Vec<u32>, depth: Vec<f64> }
+pub fn frame() -> Frame { Frame { color:Vec.filled<u32>(64000,0),depth:Vec.filled<f64>(64000,0.0) } }
+@inline
+pub fn wrap(x:f64, size:u64) -> u64 {
+    let n=size.to_i64()
+    let v=x.floor().to_i64()%n
+    if v<0 { (v+n).to_u64() } else { v.to_u64() }
+}
+@inline
+pub fn row(z:f64, eye:f64, dist:f64) -> i64 {
+    (84.0+(eye-z)*176.0/dist).round().to_i64()
+}
+@inline
+pub fn bound(n:i64,lo:u64,hi:u64) -> u64 { std.num.clamp(n,lo.to_i64(),hi.to_i64()).to_u64() }
+@inline
+pub fn shade(light:u64, dist:f64) -> u64 {
+    let v=std.num.min(light,255u64)
+    256*std.num.min(31u64,(255-v)/10+(dist/88.0).to_u64())
+}
+@derive(Copy)
+pub struct Ray { x:f64,y:f64,vx:f64,vy:f64,eye:f64,col:u64,sky_x:f64 }
+
+pub fn plane(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,z:f64,pic:u64,light:u64) {
+    if hi<=lo { return }
+    let img=a.images[pic]
+    for i in lo..hi {
+        let p=i*320+r.col
+        if pic==a.sky {
+            let sx=wrap(r.sky_x,img.w)
+            let sy=i*img.h/168
+            f.color[p]=a.rgb[img.data[sy*img.w+sx].to_u64()&255]
+            f.depth[p]=100000.0
+        } else {
+            let t=((r.eye-z)*176.0/(i.to_f64()-83.5)).abs()
+            let x=wrap(r.x+t*r.vx,img.w)
+            let y=wrap(-r.y-t*r.vy,img.h)
+            let c=img.data[y*img.w+x].to_u64()&255
+            f.color[p]=a.rgb[shade(light,t)+c]
+            f.depth[p]=t
+        }
+    }
+}
+pub fn wall(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,tex:u64,u:f64,anchor:f64,t:f64,light:u64) {
+    if hi<=lo { return }
+    let img=a.images[tex]
+    let x=wrap(u,img.w)
+    let k=shade(light,t)
+    for i in lo..hi {
+        let p=i*320+r.col
+        let v=anchor-r.eye+(i.to_f64()-83.5)*t/176.0
+        let c=img.data[wrap(v,img.h)*img.w+x].to_u64()&255
+        f.color[p]=a.rgb[k+c]
+        f.depth[p]=t
+    }
+}
+
+pub fn column(mut f:Frame,a:Art,w:Level,r:Ray,start:u64) {
+    let sec=start
+    let near=0.00001
+    let lo:u64=0
+    let hi:u64=168
+    for pass:u64 in 0..96 {
+        let t=100000.0
+        let hit=NONE
+        for id in w.links[sec] {
+            let e=w.lines[id]
+            if e.back!=NONE && w.sides[e.front].sector==w.sides[e.back].sector { continue }
+            let dist=cross_at(e,r.x,r.y,r.vx,r.vy)
+            if dist>near && dist<t { t=dist; hit=id }
+        }
+        let here=w.rooms[sec]
+        let top=bound(row(here.high,r.eye,t),lo,hi)
+        let bot=bound(row(here.low,r.eye,t),top,hi)
+        plane(mut f,a,r,lo,top,here.high,here.ceil_pic,here.light)
+        plane(mut f,a,r,bot,hi,here.low,here.floor_pic,here.light)
+        if top>=bot { return }
+        if hit==NONE { break }
+        let e=w.lines[hit]
+        let front=w.sides[e.front].sector==sec
+        let side=w.sides[if front { e.front } else { e.back }]
+        let other=if front { e.back } else { e.front }
+        let along=((r.x+r.vx*t-e.ax)*e.dx+(r.y+r.vy*t-e.ay)*e.dy)/e.len
+        let u=side.x+if front { along } else { e.len-along }
+        let light=if e.dy==0.0 && here.light>=16 { here.light-16 } else { here.light }
+        if other==NONE {
+            let pegged=if e.flags&16!=0 { here.low+a.images[side.mid].h.to_f64() } else { here.high }
+            wall(mut f,a,r,top,bot,side.mid,u,pegged+side.y,t,light)
+            return
+        }
+        sec=w.sides[other].sector
+        let next=w.rooms[sec]
+        lo=bound(row(next.high,r.eye,t),top,bot)
+        hi=bound(row(next.low,r.eye,t),lo,bot)
+        let upper=if e.flags&8!=0 { here.high } else { next.high+a.images[side.top].h.to_f64() }
+        let lower=if e.flags&16!=0 { here.high } else { next.low }
+        wall(mut f,a,r,top,lo,side.top,u,upper+side.y,t,light)
+        wall(mut f,a,r,hi,bot,side.bottom,u,lower+side.y,t,light)
+        if lo>=hi { return }
+        near=t+0.00001
+    }
+    for i in lo..hi { f.color[i*320+r.col]=0; f.depth[i*320+r.col]=100000.0 }
+}
+
+pub fn view_level(mut f:Frame,a:Art,w:Level,eye:f64) {
+    let dx=w.yaw.cos()
+    let dy=w.yaw.sin()
+    let sec=sector_at(w,w.x,w.y)
+    for col:u64 in 0..320 {
+        let k=(col.to_f64()-159.5)/160.0
+        column(mut f,a,w,Ray { x:w.x,y:w.y,vx:dx+k*dy,vy:dy-k*dx,eye,col,sky_x:col.to_f64()*0.8-w.yaw*163.0 },sec)
+    }
+}

@@ -1,0 +1,56 @@
+// GPL-2.0-or-later. WAD directory and name resolution, based on w_wad.c.
+namespace doomport
+
+@derive(Copy)
+pub struct Lump { pos: u64, size: u64, name: u64 }
+
+pub fn word(b: [u8], at: u64) -> u64 {
+    b[at].to_u64() | (b[at+1].to_u64() << 8)
+}
+pub fn longword(b: [u8], at: u64) -> u64 {
+    word(b,at) | (word(b,at+2) << 16)
+}
+pub fn signed(b: [u8], at: u64) -> i64 {
+    let v = word(b,at).to_i64()
+    if v >= 32768 { return v - 65536 }
+    v
+}
+pub fn name8(b: [u8], at: u64) -> u64 {
+    let n: u64 = 0
+    for i: u64 in 0..8 {
+        if at+i >= b.len() || b[at+i] == 0 { break }
+        let c = b[at+i].to_u64()
+        if c >= 97 && c <= 122 { c -= 32 }
+        n = n | (c << (i*8))
+    }
+    n
+}
+pub fn tag(s: str) -> u64 { name8(s,0) }
+pub fn directory(b: [u8]) -> Vec<Lump> {
+    let d: Vec<Lump> = []
+    if b.len() < 12 || (longword(b,0) != 0x44415749 && longword(b,0) != 0x44415750) { return [] }
+    let n = longword(b,4)
+    let p = longword(b,8)
+    if p + 16*n > b.len() || n > 1000000 { return [] }
+    for i: u64 in 0..n {
+        let q = p + i*16
+        let pos = longword(b,q)
+        let size = longword(b,q+4)
+        if size > 0 && pos+size > b.len() { return [] }
+        d.push(Lump { pos, size, name: name8(b,q+8) })
+    }
+    d
+}
+pub fn find(d: [Lump], name: u64) -> u64 {
+    let i = d.len()
+    while i > 0 {
+        i -= 1
+        if d[i].name == name { return i }
+    }
+    d.len()
+}
+pub fn lump(d: [Lump], name: u64) -> Lump {
+    let i = find(d,name)
+    if i == d.len() { return Lump { pos:0, size:0, name:0 } }
+    d[i]
+}

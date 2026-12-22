@@ -1,0 +1,101 @@
+namespace doomport
+
+test "WAD directory: last lump wins, little endian offsets and signed coordinates" {
+    let b: [u8; 44] = [73,87,65,68,2,0,0,0,12,0,0,0, 0,0,0,0,1,0,0,0,65,0,0,0,0,0,0,0, 4,0,0,0,1,0,0,0,97,0,0,0,0,0,0,0]
+    let d = directory(b)
+    assert lump(d, tag("A")).pos == 4
+    let z: [u8; 2] = [96,254]
+    assert signed(z,0) == -416
+    assert directory(z).len() == 0
+}
+
+test "a directed line uses its right hand sector, and a ray returns distance along the camera axis" {
+    let edge = Edge { ax: 10.0, ay: 4.0, dx: 0.0, dy: -8.0, front: 7, back: 9, len: 8.0, flags: 0, action: 0, group: 0 }
+    assert orient(edge, 1.0, 0.0) == 7
+    assert cross_at(edge, 0.0, 0.0, 1.0, 0.2) == 10.0
+    assert cross_at(edge, 0.0, 0.0, 1.0, 0.5) < 0.0
+}
+
+test "column posts keep palette index zero opaque and missing pixels clear" {
+    let src: [u8; 19] = [1,0,3,0,0,0,0,0,12,0,0,0,1,2,0,0,42,0,255]
+    let img = blank(1,3)
+    stamp(mut img,src,0,0)
+    assert img.data[0] == 256 && img.data[1] == 0 && img.data[2] == 42
+}
+
+test "a 64x64 flat repeats on both sides of zero" {
+    assert wrap(-1.0,64)==63
+    assert wrap(-64.5,64)==63
+    assert wrap(64.9,64)==0
+    assert row(0.0, 40.0, 160.0) == 128
+}
+
+test "solid line blocks movement, a ledge is climbable up to 24, not 25" {
+    assert !passable(1,0.0,0.0,128.0)
+    assert passable(4,0.0,24.0,128.0)
+    assert !passable(4,0.0,25.0,128.0)
+    assert !passable(4,0.0,12.0,67.0)
+}
+test "a pistol hit consumes ammo, a shot on cooldown does not" {
+    let p = player(0.0)
+    assert fire(mut p)
+    assert p.bullets==49 && !fire(mut p) && p.bullets==49
+}
+test "the original pseudo-random table starts at index one and wraps" {
+    let n:u64=0
+    assert random(mut n)==8 && random(mut n)==109
+    n=255
+    assert random(mut n)==0 && n==0
+}
+
+test "billboard depth and transparent texels" {
+    let f=frame()
+    let img=blank(2,1)
+    img.data[1]=1
+    let rgb:[u32;2]=[0,0xabcdef]
+    f.depth[0]=9.0; f.depth[1]=9.0
+    blit(mut f,img,rgb,0,0,2,1,10.0,0)
+    assert f.color[1]==0
+    blit(mut f,img,rgb,0,0,2,1,8.0,0)
+    assert f.depth[0]==9.0 && f.color[1]==0xabcdef
+}
+
+test "Doom 1.9 ticcmd signed movement; end marker is not a command" {
+    let cmd:[u8;5]=[231,24,255,3,128]
+    let .Some(c)=read_cmd(cmd,0) else { assert false; return }
+    assert c.forward == -25 && c.strafe==24 && c.turn == -1 && c.buttons==3
+    assert read_cmd(cmd,4).is_none()
+}
+
+test "BSP reads leaf flags and rejects a cycle" {
+    let tree:[Node;1]=[Node { x:0.0,y:0.0,dx:0.0,dy:4.0,right:32768,left:32769 }]
+    let ids:[u64;2]=[12,19]
+    assert locate(tree,ids,1.0,0.0)==12
+    assert locate(tree,ids,-1.0,0.0)==19
+    let cycle:[Node;1]=[Node { x:0.0,y:0.0,dx:0.0,dy:4.0,right:0,left:0 }]
+    assert locate(cycle,ids,1.0,0.0)==NONE
+}
+
+test "automap clips before indexing and draws in either direction" {
+    let f=frame()
+    map_line(mut f,20,10,-5,10,7)
+    assert f.color[3200]==7 && f.color[3220]==7 && f.color[3199]==0
+    map_line(mut f,200,10,200,400,5)
+    assert f.color[167*320+200]==5 && f.color[168*320+200]==0
+}
+test "campaign progression covers numbered and episode maps" {
+    assert next_map("MAP09")=="MAP10"
+    assert next_map("E1M1")=="E1M2"
+    assert next_map("E1M8")==""
+    assert next_map("MAP30")==""
+}
+
+test "SDL scancodes map to DOOM controls on any keyboard layout" {
+    assert key(26) == 0xad
+    assert key(4) == 0xa0
+    assert key(7) == 0xa1
+    assert key(22) == 0xaf
+    assert key(224) == 0xa3
+    assert key(44) == 0xa2
+    assert key(999) == 0
+}

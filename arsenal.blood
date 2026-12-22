@@ -1,0 +1,83 @@
+// GPL-2.0-or-later. P_GiveAmmo, P_GiveWeapon and psprite firing rules.
+namespace doomport
+
+@derive(Eq,Copy)
+pub enum Ammo { Free, Bullet, Shell, Rocket, Cell }
+@derive(Copy)
+pub struct Gun { ammo:Ammo, cost:i64, cooldown:i64, pellets:u64, sound:u64, idle:u64, recoil:u64, flash:u64 }
+priv fn gun(ammo:Ammo,cost:i64,cooldown:i64,pellets:u64,sound:str,idle:str,recoil:str,flash:str) -> Gun {
+    Gun { ammo,cost,cooldown,pellets,sound:tag(sound),idle:tag(idle),recoil:tag(recoil),flash:tag(flash) }
+}
+pub fn weapon(id:u64) -> Gun {
+    match id {
+        1 => gun(.Free,0,20,1,"DSPUNCH","PUNGA0","PUNGC0",""),
+        3 => gun(.Shell,1,30,7,"DSSHOTGN","SHTGA0","SHTGB0","SHTFA0"),
+        4 => gun(.Bullet,1,4,1,"DSPISTOL","CHGGA0","CHGGB0","CHGFA0"),
+        5 => gun(.Rocket,1,20,0,"DSRLAUNC","MISGA0","MISGB0","MISFA0"),
+        6 => gun(.Cell,1,3,0,"DSPLASMA","PLSGA0","PLSGB0","PLSFA0"),
+        7 => gun(.Cell,40,40,0,"DSBFG","BFGGA0","BFGGB0","BFGFA0"),
+        8 => gun(.Free,0,4,1,"DSSAWFUL","SAWGA0","SAWGC0",""),
+        9 => gun(.Shell,2,57,20,"DSDSHTGN","SHT2A0","SHT2B0","SHT2I0"),
+        _ => gun(.Bullet,1,14,1,"DSPISTOL","PISGA0","PISGB0","PISFA0"),
+    }
+}
+pub fn choose(mut p:Player,id:u64) {
+    if id>=1 && id<=9 && p.owned&(1u64<<id)!=0 && p.weapon!=id {
+        p.weapon=id
+        p.cooldown=0
+    }
+}
+pub fn ammo_left(p:Player,ammo:Ammo) -> i64 {
+    match ammo { .Free=>0, .Bullet=>p.bullets, .Shell=>p.shells, .Rocket=>p.rockets, .Cell=>p.cells }
+}
+priv fn set_ammo(mut p:Player,ammo:Ammo,value:i64) {
+    match ammo {
+        .Free=>{}, .Bullet=>{p.bullets=value}, .Shell=>{p.shells=value},
+        .Rocket=>{p.rockets=value}, .Cell=>{p.cells=value},
+    }
+}
+priv fn give(mut p:Player,ammo:Ammo,clips:i64) -> bool {
+    let amount:i64=match ammo { .Free=>0, .Bullet=>10, .Shell=>4, .Rocket=>1, .Cell=>20 }
+    let max_count:i64=match ammo { .Free=>0, .Bullet=>200, .Shell=>50, .Rocket=>50, .Cell=>300 }
+    let cap=if p.pack { 2*max_count } else { max_count }
+    let old=ammo_left(p,ammo)
+    if old>=cap { return false }
+    set_ammo(mut p,ammo,std.num.min(old+amount*clips,cap))
+    true
+}
+pub fn supply(mut p:Player,kind:u64) -> bool {
+    if kind==8 {
+        p.pack=true
+        for ammo in [Ammo.Bullet,Ammo.Shell,Ammo.Rocket,Ammo.Cell] { let _=give(mut p,ammo,1) }
+        return true
+    }
+    let id:u64=match kind { 2001=>3,2002=>4,2003=>5,2004=>6,2006=>7,2005=>8,82=>9,_=>0 }
+    if id!=0 {
+        let fresh=p.owned&(1u64<<id)==0
+        let added=give(mut p,weapon(id).ammo,2)
+        if fresh { p.owned=p.owned|(1u64<<id); choose(mut p,id) }
+        return fresh || added
+    }
+    match kind {
+        2007=>give(mut p,.Bullet,1),2048=>give(mut p,.Bullet,5),
+        2008=>give(mut p,.Shell,1),2049=>give(mut p,.Shell,5),
+        2010=>give(mut p,.Rocket,1),2046=>give(mut p,.Rocket,5),
+        2047=>give(mut p,.Cell,1),17=>give(mut p,.Cell,5),_=>false,
+    }
+}
+pub fn fire(mut p:Player) -> bool {
+    if p.cooldown>0 || p.hp<=0 { return false }
+    let g=weapon(p.weapon)
+    let n=ammo_left(p,g.ammo)
+    if n<g.cost {
+        for id in [6u64,9,4,3,2,8,5,7,1] {
+            let alt=weapon(id)
+            if p.owned&(1u64<<id)!=0 && ammo_left(p,alt.ammo)>=alt.cost { choose(mut p,id); break }
+        }
+        return false
+    }
+    set_ammo(mut p,g.ammo,n-g.cost)
+    p.cooldown=g.cooldown
+    p.sound=g.sound
+    true
+}

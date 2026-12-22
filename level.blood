@@ -11,12 +11,13 @@ pub struct Edge {
 pub struct Side { x: f64, y: f64, top: u64, bottom: u64, mid: u64, sector: u64 }
 @derive(Copy)
 pub struct Room { low: f64, high: f64, floor_pic: u64, ceil_pic: u64, light: u64, group: u64, special: u64, target: f64 }
-@derive(Copy)
+@derive(Copy,std.Json)
 pub struct Thing { x: f64, y: f64, kind: u64, hp: i64, delay: i64, z: f64, pic: u64 }
 @derive(Copy)
 pub struct Node { x:f64,y:f64,dx:f64,dy:f64,right:u64,left:u64 }
 pub struct Level {
-    grid:Grid, nodes: Vec<Node>, leaves: Vec<u64>,
+    tracks:Vec<Motion>, specials:Vec<u64>, warps:Vec<Destination>,
+    shots:Vec<Shot>, grid:Grid, nodes: Vec<Node>, leaves: Vec<u64>,
     x: f64, y: f64, yaw: f64, lines: Vec<Edge>, rooms: Vec<Room>, sides: Vec<Side>,
     things: Vec<Thing>, links: Vec<Vec<u64>>, valid: bool
 }
@@ -61,8 +62,11 @@ pub fn sector_at(w: Level, x: f64, y: f64) -> u64 {
     }
     id
 }
+pub fn empty_level() -> Level {
+    Level { tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+}
 pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
-    let w = Level { x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+    let w=empty_level()
     if m+8 >= d.len() { return w }
     let things = d[m+1]
     let lines = d[m+2]
@@ -76,6 +80,7 @@ pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
         let high = signed(b,p+2).to_f64()
         w.rooms.push(Room { low:signed(b,p).to_f64(),high,floor_pic:name8(b,p+4),ceil_pic:name8(b,p+12),light:word(b,p+20),special:word(b,p+22),group:word(b,p+24),target:high })
         w.links.push([])
+        w.tracks.push(motion(.Idle,0.0,0.0,0.0,0))
     }
     for i in 0..sides.size/30 {
         let p = sides.pos+i*30
@@ -121,6 +126,7 @@ pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
         let q=nodes.pos+i*28
         w.nodes.push(Node { x:signed(b,q).to_f64(),y:signed(b,q+2).to_f64(),dx:signed(b,q+4).to_f64(),dy:signed(b,q+6).to_f64(),right:word(b,q+24),left:word(b,q+26) })
     }
+    register_walk(mut w)
     let spawn = false
     for i in 0..things.size/10 {
         let p = things.pos+i*10
@@ -128,8 +134,11 @@ pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
         let x = signed(b,p).to_f64()
         let y = signed(b,p+2).to_f64()
         if kind == 1 { w.x=x; w.y=y; w.yaw=signed(b,p+4).to_f64()*std.f64.PI/180.0; spawn=true }
-        else if word(b,p+8)&18 == 2 {
-            let hp: i64 = if kind==3001 { 60 } else if kind==3002 || kind==58 { 150 } else if kind==3004 { 20 } else if kind==9 { 30 } else { 0 }
+        else if kind==14 {
+            let room=sector_at(w,x,y)
+            w.warps.push(Destination { x,y,room,yaw:signed(b,p+4).to_f64()*std.f64.PI/180.0 })
+        } else if word(b,p+8)&18 == 2 {
+            let hp=spawn_hp(kind)
             let z = w.rooms[sector_at(w,x,y)].low
             w.things.push(Thing { x,y,kind,hp,delay:0,z,pic:0 })
         }

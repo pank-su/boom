@@ -1,0 +1,90 @@
+// GPL-2.0-or-later. Software mixer; sound effects and music share a 35 Hz audio clock.
+namespace doomport
+
+@derive(Copy)
+pub struct Voice { channel:u64,note:u64,phase:f64,delta:f64,level:f64,age:u64,released:bool }
+pub struct Sample { bytes:Vec<u8>,phase:u64,rate:u64 }
+pub struct Mixer { timeline:Vec<Note>,voices:Vec<Voice>,slots:Vec<Sample>,cursor:u64,frame:u64,next:u64,muted:bool }
+pub fn mixer(move timeline:Vec<Note>) -> Mixer {
+    let slots:Vec<Sample>=[]
+    for i:u64 in 0..8 { slots.push(Sample { bytes:[],phase:0,rate:0 }) }
+    Mixer { timeline:move timeline,voices:[],slots:move slots,cursor:0,frame:0,next:0,muted:false }
+}
+pub fn soundtrack(b:[u8],d:[Lump],level:u64) -> Mixer {
+    let l=lump(d,music_key(level))
+    if l.size<14 { return mixer([]) }
+    mixer(score(b[l.pos..l.pos+l.size]))
+}
+pub fn play_fx(mut m:Mixer,b:[u8]) {
+    if b.len()<9 || word(b,0)!=3 { return }
+    let hz=word(b,2)
+    let n=longword(b,4)
+    if n==0 || n>1000000 || n+8>b.len() || hz<4000 || hz>96000 { return }
+    let slot=m.next
+    m.next=(slot+1)%8
+    m.slots[slot].bytes.clear()
+    for i in 0..n { m.slots[slot].bytes.push(b[i+8]) }
+    m.slots[slot].phase=0
+    m.slots[slot].rate=hz
+}
+priv fn start_note(mut m:Mixer,e:Note) {
+    for v in mut m.voices {
+        if v.channel==e.channel && v.note==e.note { v.released=true }
+    }
+    if e.vol==0 { return }
+    let delta=440.0*2.0f64.pow((e.note.to_f64()-69.0)/12.0)/22050.0
+    let voice=Voice { channel:e.channel,note:e.note,phase:0.0,delta,level:e.vol.to_f64()/15.0,age:0,released:false }
+    if m.voices.len()<32 { m.voices.push(voice) }
+    else {
+        let oldest:u64=0
+        for i in 1..m.voices.len() { if m.voices[i].age>m.voices[oldest].age { oldest=i } }
+        m.voices[oldest]=voice
+    }
+}
+priv fn synth(mut m:Mixer) -> i64 {
+    if m.muted || m.timeline.len()==0 { return 0 }
+    while m.cursor<m.timeline.len() && m.timeline[m.cursor].frame<=m.frame {
+        let e=m.timeline[m.cursor]
+        start_note(mut m,e)
+        m.cursor+=1
+    }
+    let sample:f64=0.0
+    for v in mut m.voices {
+        if v.level<0.015 { continue }
+        let wave=1.0-4.0*(v.phase-0.5).abs()
+        let attack=std.num.min(v.age,64u64).to_f64()/64.0
+        sample+=wave*v.level*attack
+        v.phase+=v.delta
+        if v.phase>=1.0 { v.phase-=1.0 }
+        v.age+=1
+        if v.released || v.channel==9 { v.level*=0.997 }
+        else if v.age>22050 { v.level*=0.99995 }
+    }
+    m.frame+=1
+    if m.cursor==m.timeline.len() && m.frame>m.timeline[m.cursor-1].frame+11025 {
+        m.frame=0; m.cursor=0; m.voices.clear()
+    }
+    sample.to_i64()
+}
+pub fn mix(mut m:Mixer) -> Vec<u8> {
+    let out=Vec.with_capacity<u8>(630)
+    for i:u64 in 0..630 {
+        let value=128+ synth(mut m)
+        for s in mut m.slots {
+            let pos=s.phase/22050
+            if pos<s.bytes.len() {
+                value+=(s.bytes[pos].to_i64()-128)/2
+                s.phase+=s.rate
+            }
+        }
+        out.push(std.num.clamp(value,0i64,255i64).to_u8())
+    }
+    out
+}
+pub fn sound_frame(mut m:Mixer,b:[u8],d:[Lump],sound:u64) -> Vec<u8> {
+    if sound!=0 {
+        let l=lump(d,sound)
+        if l.size>8 { play_fx(mut m,b[l.pos..l.pos+l.size]) }
+    }
+    mix(mut m)
+}

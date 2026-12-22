@@ -1,0 +1,194 @@
+// GPL-2.0-or-later. Classic linedef actions: p_spec, p_switch, p_doors, p_plats.
+namespace doomport
+
+@derive(Eq,Copy,std.Json)
+pub enum MotionKind { Idle,Door,Lift,Floor }
+@derive(Copy,std.Json)
+pub struct Motion { kind:MotionKind,home:f64,goal:f64,speed:f64,hold:u64,wait:u64 }
+@derive(Copy)
+pub struct Destination { x:f64,y:f64,yaw:f64,room:u64 }
+
+pub fn route(name:str,secret:bool) -> str {
+    if secret {
+        if name=="MAP15" { return "MAP31" }
+        if name=="MAP31" { return "MAP32" }
+        if name.len()==4 && name.starts_with("E") && name.byte(1)>=49 && name.byte(1)<=52 {
+            let e=name.byte(1)-48
+            return "E${e}M9"
+        }
+    }
+    if name=="MAP31" || name=="MAP32" { return "MAP16" }
+    if name=="E1M9" { return "E1M4" }
+    if name=="E2M9" { return "E2M6" }
+    if name=="E3M9" { return "E3M7" }
+    if name=="E4M9" { return "E4M3" }
+    next_map(name)
+}
+pub fn required_key(code:u64) -> u64 {
+    if code==26 || code==32 || code==99 || code==133 { return 1 }
+    if code==27 || code==34 || code==136 || code==137 { return 2 }
+    if code==28 || code==33 || code==134 || code==135 { return 4 }
+    0
+}
+pub fn motion(kind:MotionKind,home:f64,goal:f64,speed:f64,hold:u64) -> Motion {
+    Motion { kind,home,goal,speed,hold,wait:0 }
+}
+pub fn advance(mut r:Room, mut m:Motion, occupied:bool) {
+    if m.kind==MotionKind.Idle { return }
+    if m.wait>0 { m.wait-=1; return }
+    let door=m.kind==MotionKind.Door
+    let old=if door { r.high } else { r.low }
+    let next=old+std.num.clamp(m.goal-old,-m.speed,m.speed)
+    if door {
+        if next<old && occupied && next<r.low+56.0 { m.goal=m.home; m.hold=150; return }
+        r.high=next
+    } else {
+        if occupied && next>old && next+56.0>r.high { return }
+        r.low=next
+    }
+    if next==m.goal {
+        if m.hold>0 {
+            m.wait=m.hold; m.hold=0
+            let old_goal=m.goal; m.goal=m.home; m.home=old_goal
+        } else { m.kind=MotionKind.Idle }
+    }
+}
+pub fn tick_motion(mut w:Level) {
+    let player_room=sector_at(w,w.x,w.y)
+    for i in 0..w.tracks.len() {
+        let t=w.tracks[i]
+        if t.kind==MotionKind.Idle { continue }
+        let room=w.rooms[i]
+        let floor=room.low
+        advance(mut room,mut t,i==player_room)
+        w.tracks[i]=t
+        w.rooms[i]=room
+        if room.low!=floor {
+            for k in 0..w.things.len() {
+                let actor=w.things[k]
+                if actor.z==floor && sector_at(w,actor.x,actor.y)==i { w.things[k].z=room.low }
+            }
+        }
+    }
+}
+priv fn listed(code:u64,values:[u64]) -> bool {
+    for n in values { if n==code { return true } }
+    false
+}
+priv fn move_room(mut w:Level,i:u64,code:u64) -> bool {
+    let r=w.rooms[i]
+    let min_floor=r.low
+    let next_high=32768.0f64
+    let top=32768.0f64
+    let adjacent= -32768.0f64
+    let brightest:u64=0
+    let darkest=r.light
+    for id in w.links[i] {
+        let line=w.lines[id]
+        if line.back==NONE { continue }
+        let first=w.sides[line.front].sector
+        let other=if first==i { w.sides[line.back].sector } else { first }
+        if other==i { continue }
+        let nb=w.rooms[other]
+        min_floor=std.num.min(min_floor,nb.low)
+        if nb.low>r.low { next_high=std.num.min(next_high,nb.low) }
+        top=std.num.min(top,nb.high)
+        adjacent=std.num.max(adjacent,nb.low)
+        brightest=std.num.max(brightest,nb.light)
+        darkest=std.num.min(darkest,nb.light)
+    }
+    if top==32768.0 { return false }
+    if listed(code,[12,13,35,79,80,81,104,138,139]) {
+        w.rooms[i].light=if code==12 || code==80 { brightest } else if code==104 { darkest } else if code==35 || code==79 || code==139 { 35 } else { 255 }
+        return true
+    }
+    let speed=if code>=105 && code<=118 || code>=133 { 8.0 } else { 2.0 }
+    if w.tracks[i].kind!=MotionKind.Idle {
+        if w.tracks[i].kind==MotionKind.Door && w.tracks[i].goal<r.high {
+            w.tracks[i]=motion(.Door,r.low,top-4.0,speed,150)
+            return true
+        }
+        return false
+    }
+    if listed(code,[1,4,26,27,28,29,63,90,105,108,111,114,117]) {
+        w.tracks[i]=motion(.Door,r.low,top-4.0,speed,150)
+    } else if listed(code,[2,31,32,33,34,46,61,86,99,103,106,109,112,115,118,133,134,135,136,137]) {
+        w.tracks[i]=motion(.Door,r.high,top-4.0,speed,0)
+    } else if listed(code,[3,16,42,50,75,76,107,110,113,116]) {
+        w.tracks[i]=motion(.Door,r.high,r.low,speed,if code==16 || code==76 { 1050 } else { 0 })
+    } else if listed(code,[10,21,62,88,120,121,122,123]) {
+        w.tracks[i]=motion(.Lift,r.low,min_floor,if code>=120 { 8.0 } else { 4.0 },105)
+    } else {
+        let goal=if listed(code,[19,45,83,102]) { adjacent }
+            else if listed(code,[23,37,38,60,82,84]) { min_floor }
+            else if listed(code,[36,70,71,98]) { adjacent+8.0 }
+            else if listed(code,[18,20,22,47,68,69,95,119,128,129,130,131,132]) { next_high }
+            else if listed(code,[5,24,64,91,101]) { std.num.min(top,r.high) }
+            else if listed(code,[55,56,65,94]) { std.num.min(top,r.high)-8.0 }
+            else if listed(code,[15,58,59,66,92,93]) { r.low+24.0 }
+            else if code==14 || code==67 { r.low+32.0 }
+            else if code==140 { r.low+512.0 } else { r.low }
+        if goal==r.low || goal==32768.0 { return false }
+        w.tracks[i]=motion(.Floor,r.low,std.num.min(goal,r.high),if listed(code,[36,70,71,98,129,130,131,132]) { 4.0 } else { 1.0 },0)
+    }
+    true
+}
+priv fn walk_action(code:u64) -> bool {
+    listed(code,[2,3,4,5,10,12,13,16,19,22,35,36,37,38,39,52,56,58,59,75,76,79,80,81,82,83,84,86,88,90,91,92,93,94,95,97,98,104,105,106,107,108,109,110,119,120,121,124,128,129,130])
+}
+priv fn activate(mut w:Level,mut p:Player,id:u64) {
+    let e=w.lines[id]
+    let code=e.action
+    let need=required_key(code)
+    if need!=0 && p.keys&need==0 { p.sound=tag("DSOOF"); return }
+    if listed(code,[11,51,52,124]) { p.done=true; p.secret=code==51 || code==124; return }
+    let ok=false
+    if code==39 || code==97 {
+        for dest in w.warps {
+            if w.rooms[dest.room].group==e.group {
+                w.x=dest.x; w.y=dest.y; w.yaw=dest.yaw
+                p.z=w.rooms[dest.room].low
+                p.sound=tag("DSTELEPT"); ok=true; break
+            }
+        }
+    } else if listed(code,[1,26,27,28,31,32,33,34,117,118]) {
+        if e.back!=NONE { let sector=w.sides[e.back].sector; ok=move_room(mut w,sector,code) }
+    } else if e.group!=0 {
+        for i in 0..w.rooms.len() {
+            if w.rooms[i].group==e.group && move_room(mut w,i,code) { ok=true }
+        }
+    }
+    if ok {
+        if code!=39 && code!=97 { p.sound=tag("DSDOROPN") }
+        if listed(code,[2,3,4,5,10,12,13,14,15,16,18,19,20,21,22,23,24,29,31,32,33,34,35,36,37,38,39,47,50,55,56,58,59,71,101,102,103,104,108,109,110,111,112,113,118,119,121,122,130,131,133,135,137,140]) { w.lines[id].action=0 }
+    }
+}
+pub fn crossed(mut w:Level,mut p:Player,x:f64,y:f64) {
+    if x==w.x && y==w.y { return }
+    for i in 0..w.specials.len() {
+        let id=w.specials[i]
+        let e=w.lines[id]
+        if e.action==0 || orient(e,x,y)==orient(e,w.x,w.y) { continue }
+        let t=cross_at(e,x,y,w.x-x,w.y-y)
+        if t<0.0 || t>1.0 { continue }
+        if (e.action==39 || e.action==97) && orient(e,x,y)!=e.front { continue }
+        activate(mut w,mut p,id)
+        if p.done || e.action==39 || e.action==97 { break }
+    }
+}
+pub fn interact(mut w:Level,mut p:Player) {
+    let nearest=64.0f64
+    let id=NONE
+    let dx=w.yaw.cos()
+    let dy=w.yaw.sin()
+    for i in 0..w.lines.len() {
+        let e=w.lines[i]
+        let d=cross_at(e,w.x,w.y,dx,dy)
+        if d<=0.0 || d>=nearest { continue }
+        if e.back==NONE || e.action!=0 && !walk_action(e.action) { nearest=d; id=i }
+    }
+    if id!=NONE && w.lines[id].action!=0 && orient(w.lines[id],w.x,w.y)==w.lines[id].front { activate(mut w,mut p,id) }
+}
+pub fn register_walk(mut w:Level) {
+    for i in 0..w.lines.len() { if walk_action(w.lines[i].action) { w.specials.push(i) } }
+}

@@ -1,0 +1,73 @@
+// GPL-2.0-or-later. BOOM snapshots, not vanilla .dsg files. Static map data stays in the IWAD.
+namespace doomport
+
+@derive(std.Json)
+pub struct Snapshot {
+    version:u64, origin:u64, x:f64,y:f64,yaw:f64, hero:Player,
+    things:Vec<Thing>, shots:Vec<Shot>, floors:Vec<f64>, ceilings:Vec<f64>,
+    lights:Vec<u64>, tracks:Vec<Motion>, actions:Vec<u64>
+}
+@overflow(wrap)
+pub fn save_id(b:[u8],map:u64) -> u64 {
+    let h=map^14695981039346656037u64
+    for c in b { h=(h^c.to_u64())*1099511628211 }
+    h
+}
+pub fn save_text(w:Level,p:Player,id:u64) -> str {
+    let s=Snapshot { version:1,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],tracks:[],actions:[] }
+    for t in w.things { s.things.push(t) }
+    for shot in w.shots { s.shots.push(shot) }
+    for r in w.rooms { s.floors.push(r.low); s.ceilings.push(r.high); s.lights.push(r.light) }
+    for motion_item in w.tracks { s.tracks.push(motion_item) }
+    for e in w.lines { s.actions.push(e.action) }
+    std.json.encode(s)
+}
+priv fn safe_point(x:f64,y:f64,z:f64) -> bool {
+    x.abs()<1000000.0 && y.abs()<1000000.0 && z.abs()<1000000.0
+}
+priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
+    if s.origin!=id || s.version!=1 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
+    let n=w.rooms.len()
+    if s.floors.len()!=n || s.ceilings.len()!=n || s.lights.len()!=n || s.tracks.len()!=n { return false }
+    if s.things.len()!=w.things.len() || s.shots.len()>512 || s.actions.len()!=w.lines.len() { return false }
+    let p=s.hero
+    if p.hp<0 || p.hp>200 || p.armor<0 || p.armor>200 || p.index>255 || p.tic>1000000000 || p.kills<0 || p.kills>10000000 { return false }
+    if p.weapon<1 || p.weapon>9 || p.owned&(1u64<<p.weapon)==0 || p.bob.abs()>10000000.0 { return false }
+    if p.bullets<0 || p.bullets>400 || p.shells<0 || p.shells>100 || p.cells<0 || p.cells>600 || p.rockets<0 || p.rockets>100 { return false }
+    for t in s.things {
+        if t.pic>=a.images.len() || !safe_point(t.x,t.y,t.z) || t.hp>10000 || t.hp< -1000000 || t.delay<0 || t.delay>100000 { return false }
+    }
+    for shot in s.shots {
+        if shot.age>256 || shot.burst>8 || !safe_point(shot.x,shot.y,shot.z) || shot.vz.abs()>100000.0 || shot.angle.abs()>10000000.0 { return false }
+    }
+    for i in 0..n {
+        let t=s.tracks[i]
+        if !safe_point(s.floors[i],s.ceilings[i],t.goal) || t.home.abs()>1000000.0 || t.speed<0.0 || t.speed>64.0 || s.lights[i]>65535 { return false }
+    }
+    true
+}
+pub fn restore(mut w:Level,mut p:Player,a:Art,id:u64,text:str) -> bool {
+    let decoded=(try std.json.decode<Snapshot>(text)).ok()
+    let .Some(s)=decoded else { return false }
+    if !allowed(w,s,a,id) { return false }
+    p=s.hero
+    w.x=s.x; w.y=s.y; w.yaw=s.yaw
+    for i in 0..w.rooms.len() {
+        w.rooms[i].low=s.floors[i]; w.rooms[i].high=s.ceilings[i]; w.rooms[i].light=s.lights[i]
+        w.tracks[i]=s.tracks[i]
+    }
+    for i in 0..w.lines.len() { w.lines[i].action=s.actions[i] }
+    for i in 0..w.things.len() { w.things[i]=s.things[i] }
+    w.shots.clear()
+    for shot in s.shots { w.shots.push(shot) }
+    true
+}
+pub fn store_game(w:Level,p:Player,b:[u8],level:u64) -> bool needs { std.sys.Fs } {
+    let text=save_text(w,p,save_id(b,level))
+    (try std.sys.Fs.write_atomic("boom-save.json",text)).is_ok()
+}
+pub fn load_game(mut w:Level,mut p:Player,a:Art,b:[u8],level:u64) -> bool needs { std.sys.Fs } {
+    let .Some(raw)=(try std.sys.Fs.read_regular_bounded_nofollow("boom-save.json",16777216)).ok() else { return false }
+    let .Some(text)=(try raw.to_str()).ok() else { return false }
+    restore(mut w,mut p,a,save_id(b,level),text)
+}

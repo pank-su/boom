@@ -4,7 +4,7 @@ namespace doomport
 pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     let args=std.os.args()
     if args.len()==0 {
-        std.sys.Stdio.write_out("boom <IWAD> [E1M1|MAP01] [play|smoke|demo|bench|record|shot] [path]\n")?
+        std.sys.Stdio.write_out("boom <IWAD> [E1M1|MAP01] [play|smoke|demo|bench|timedemo|record|shot|menu|savetest] [path]\n")?
         return 2
     }
     let b=std.sys.Fs.read(args[0])?
@@ -22,13 +22,24 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
     let p=player(world.rooms[sector_at(world,world.x,world.y)].low)
     let f=frame()
     let path=if args.len()>3 { args[3].clone() } else { "" }
+    if mode=="savetest" {
+        if std.sys.Fs.exists("boom-save.json")? { return 12 }
+        for i:u64 in 0..50 { step(mut world,mut p,art,3.0,0.0,0.01,i%16==0,false) }
+        let before=save_text(world,p,save_id(b,level))
+        if !store_game(world,p,b,level) { return 13 }
+        for i:u64 in 0..28 { step(mut world,mut p,art,1.0,0.0,0.1,false,false) }
+        if !load_game(mut world,mut p,art,b,level) || save_text(world,p,save_id(b,level))!=before { return 14 }
+        std.sys.Stdio.write_out("Restored tic=${p.tic} hp=${p.hp} ammo=${p.bullets}\n")?
+        return 0
+    }
+    if mode=="menu" && path.len()>0 { draw(mut f,world,art,p); menu(mut f,art,0,0); dump(f,path)?; return 0 }
     if mode=="shot" && path.len()>0 { draw(mut f,world,art,p); dump(f,path)?; return 0 }
     provide { Sdl } {
         if mode=="play" || mode=="smoke" {
             loop {
-                let status=window_loop(mut world,mut p,mut f,art,b,d,mode=="smoke")?
+                let status=window_loop(mut world,mut p,mut f,art,b,d,mode=="smoke",tag(current))?
                 if status!=9 && !p.done { break status }
-                if p.done { current=next_map(current) }
+                if p.done { current=route(current,p.secret) }
                 if current.len()==0 { break 0u8 }
                 let marker=find(d,tag(current))
                 if marker==d.len() { break 2u8 }
@@ -38,7 +49,7 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
                 if art.rgb.len()!=8192 { break 2u8 }
                 let spawn_z=world.rooms[sector_at(world,world.x,world.y)].low
                 if status==9 { p=player(spawn_z) }
-                else { p.done=false; p.z=spawn_z; p.keys=0; p.cooldown=0 }
+                else { p.invul=0; p.suit=0; p.visor=0; p.blur=0; p.berserk=false; p.done=false; p.secret=false; p.z=spawn_z; p.keys=0; p.cooldown=0 }
             }
         }
         else if mode=="timedemo" && path.len()>0 {
@@ -57,7 +68,7 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
             if level!=tag("E${episode}M${map}") && level!=tag("MAP0${map}") { return 2 }
             timedemo(mut world,mut p,mut f,art,b[l.pos..l.pos+l.size])?
         }
-        else if mode=="demo" || mode=="bench" || (mode=="record" && path.len()>0) { playback(mut world,mut p,mut f,art,mode,path)? }
+        else if mode=="demo" || mode=="bench" || (mode=="record" && path.len()>0) { playback(mut world,mut p,mut f,art,mode,path,b,d,level)? }
         else { 2u8 }
     }
 }
@@ -68,7 +79,9 @@ pub fn dump(f:Frame,path:str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write(path,bytes)?
 }
 
-pub fn playback(mut w:Level,mut p:Player,mut f:Frame,a:Art,mode:str,path:str) -> u8 needs { Sdl,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+pub fn playback(mut w:Level,mut p:Player,mut f:Frame,a:Art,mode:str,path:str,b:[u8],d:[Lump],level:u64) -> u8 needs { Sdl,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let music=if mode=="record" { soundtrack(b,d,level) } else { mixer([]) }
+    let soundbuf=std.bytes.Bytes.new()
     let start=Sdl.now()
     let check:u64=0
     let frames:u64=420
@@ -79,33 +92,27 @@ pub fn playback(mut w:Level,mut p:Player,mut f:Frame,a:Art,mode:str,path:str) ->
         step(mut w,mut p,a,forward,strafe,turn,(i>=189 && i<282) || (i>=345 && i<395),i==112)
         draw(mut f,w,a,p)
         check=check.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()
-        if mode=="record" { dump(f,"$path/$i.raw")? }
+        if mode=="record" {
+            dump(f,"$path/$i.raw")?
+            let pcm=sound_frame(mut music,b,d,p.sound)
+            soundbuf.push_bytes(pcm)
+        }
         if mode!="bench" && (i%35==0 || p.sound!=0) {
             std.sys.Stdio.write_out("tick=$i x=${w.x.to_i64()} y=${w.y.to_i64()} hp=${p.hp} kills=${p.kills} sound=${p.sound}\n")?
         }
     }
     let elapsed=Sdl.now()-start
+    if mode=="record" {
+        let output=std.bytes.Bytes.into_vec(move soundbuf)
+        std.sys.Fs.write("$path/audio.u8",output)?
+    }
     std.sys.Stdio.write_out("frames=$frames ns=$elapsed checksum=$check kills=${p.kills} hp=${p.hp} ammo=${p.bullets}\n")?
     0
-}
-priv fn effect(stream:u64,b:[u8],d:[Lump],name:u64) needs { Sdl } {
-    if stream==0 || name==0 { return }
-    let l=lump(d,name)
-    if l.size<10 || word(b,l.pos)!=3 { return }
-    let n=std.num.min(l.size-8,longword(b,l.pos+4))
-    if n==0 || n>1000000 { return }
-    let rate=word(b,l.pos+2)
-    if rate<4000 || rate>96000 { return }
-    let buf:Vec<u8>=[]
-    for i in 0..(n*22050/rate) { buf.push(b[l.pos+8+i*rate/22050]) }
-    let _=Sdl.silence(stream)
-    let _=Sdl.audio(stream,buf,buf.len().to_i32())
-    let _=Sdl.flush(stream)
 }
 priv fn axis(plus:bool,minus:bool) -> f64 {
     if plus==minus { 0.0 } else if plus { 1.0 } else { -1.0 }
 }
-pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],smoke:bool) -> u8 needs { Sdl,std.sys.Stdio } fails { std.sys.IoError } {
+pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],smoke:bool,level:u64) -> u8 needs { Sdl,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     if Sdl.init(32)==0 { return 3 }
     defer { Sdl.quit() }
     let win=Sdl.window(c"BOOM  /  Blood",960,720,32)
@@ -123,11 +130,13 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
     let stream=if Sdl.init(16)!=0 { Sdl.open_audio(0xffffffff,spec,0,0) } else { 0u64 }
     defer { if stream!=0 { Sdl.close_audio(stream) } }
     let audio=if stream!=0 { Sdl.resume(stream) } else { 0u8 }
+    let music=soundtrack(b,d,level)
     let ev=Vec.filled<u64>(16,0)
     let held=Vec.filled<bool>(256,false)
     let frames:u64=0
     let next=Sdl.now()
     let paused=false
+    let selected:u64=0
     let overlay=false
     let zoom=0.2f64
     let mouse=0.0f64
@@ -142,14 +151,36 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
                 let scan=(ev[3]&0xffffffff).to_u32()
                 let k=key(scan).to_u64()
                 let down=event==0x300
-                if k==27 && down { return 0 }
-                if scan==19 && down && !held[k] { paused=!paused; let _=Sdl.capture(win,if paused { 0 } else { 1 }) }
+                if (k==27 || scan==19) && down && !held[k] {
+                    paused=!paused; selected=0; mouse=0.0
+                    let _=Sdl.capture(win,if paused { 0 } else { 1 })
+                }
+                if paused && down && !held[k] {
+                    if k==0xad { selected=move_selection(selected,-1) }
+                    if k==0xaf { selected=move_selection(selected,1) }
+                    if k==13 {
+                        if selected==4 { return 0 }
+                        if selected==1 { return 9 }
+                        let success=if selected==2 { load_game(mut w,mut p,a,b,level) }
+                            else if selected==3 { store_game(w,p,b,level) } else { true }
+                        if success { paused=false; let _=Sdl.capture(win,1) }
+                        else { std.sys.Stdio.write_out("Save/load failed: verify IWAD, level and working directory.\n")? }
+                    }
+                }
                 if scan==21 && down { return 9 }
+                if scan==16 && down && !held[k] { music.muted=!music.muted }
+                if scan==63 && down && !held[k] {
+                    let ok=store_game(w,p,b,level)
+                    std.sys.Stdio.write_out("save=$ok\n")?
+                }
+                if scan==66 && down && !held[k] {
+                    let ok=load_game(mut w,mut p,a,b,level)
+                    std.sys.Stdio.write_out("load=$ok\n")?
+                }
                 if k==9 && down && !held[k] { overlay=!overlay }
                 if overlay && k==45 && down { zoom=std.num.max(0.02,zoom/1.25) }
                 if overlay && k==61 && down { zoom=std.num.min(1.5,zoom*1.25) }
-                if k==50 { p.armed=false }
-                if k==51 && p.shotgun { p.armed=true }
+                if down && !held[k] && k>=49 && k<=57 { choose(mut p,k-48) }
                 held[k]=down
             }
             if event==0x401 || event==0x402 { held[0xa3]=event==0x401 }
@@ -166,10 +197,14 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
             mouse=0.0
             step(mut w,mut p,a,forward,strafe,turn,held[0xa3] || smoke,held[0xa2])
             held[0xa2]=false
-            effect(stream,b,d,p.sound)
+            if stream!=0 {
+                let pcm=sound_frame(mut music,b,d,p.sound)
+                if Sdl.audio(stream,pcm,630)==0 { return 8 }
+            }
         }
         draw(mut f,w,a,p)
         if overlay { automap(mut f,w,zoom) }
+        if paused { menu(mut f,a,selected,now/1000000) }
         if Sdl.update(t,0,f.color,1280)==0 || Sdl.clear(r)==0 || Sdl.copy_pixels(r,t,0,0)==0 || Sdl.present(r)==0 { return 7 }
         frames+=1
         if smoke && frames==35 { break }

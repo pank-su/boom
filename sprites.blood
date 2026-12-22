@@ -36,6 +36,25 @@ priv fn digits(mut f:Frame,a:Art,x:i64,amount:i64) {
         if n==0 { break }
     }
 }
+pub fn move_selection(selected:u64,delta:i64) -> u64 { ((selected.to_i64()+5+delta)%5).to_u64() }
+pub fn menu(mut f:Frame,a:Art,selected:u64,clock:u64) {
+    for i:u64 in 0..64000 { f.color[i]=(f.color[i]>>2)&0x3f3f3f; f.depth[i]=1.0 }
+    hud(mut f,a,tag("M_DOOM"),80,12)
+    let items=["M_PAUSE","M_NGAME","M_LOADG","M_SAVEG","M_QUITG"]
+    for i in 0..items.len() { hud(mut f,a,tag(items[i]),112,64+i.to_i64()*22) }
+    hud(mut f,a,if clock%600<300 { tag("M_SKULL1") } else { tag("M_SKULL2") },84,62+selected.to_i64()*22)
+}
+priv fn small(mut f:Frame,a:Art,x:i64,y:i64,number:i64) {
+    let at=x
+    let n=number
+    loop {
+        let num=tag("STYSNUM0")+((n%10).to_u64()<<56)
+        hud(mut f,a,num,at,y)
+        n=n/10
+        if n==0 { break }
+        at-=4
+    }
+}
 pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
     let eye=p.z+41.0+1.6*p.bob.sin()
     view_level(mut f,a,w,eye)
@@ -54,16 +73,32 @@ pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
         let k=shade(224,d)
         blit(mut f,img,a.rgb,sx,sy,(160.0*img.w.to_f64()/d).ceil().to_i64(),(176.0*img.h.to_f64()/d).ceil().to_i64(),d,k)
     }
-    let gun=if p.armed {
-        if p.cooldown>20 { tag("SHTGB0") } else { tag("SHTGA0") }
-    } else if p.cooldown>=11 { tag("PISGB0") } else if p.cooldown>=7 { tag("PISGC0") } else if p.cooldown>=4 { tag("PISGD0") } else { tag("PISGA0") }
+    for shot in w.shots {
+        let x=shot.x-w.x
+        let y=shot.y-w.y
+        let d=x*dx+y*dy
+        let side=x*dy-y*dx
+        if d<5.0 || side.abs()>d+64.0 { continue }
+        let id=picture(a,shot_name(shot))
+        if id==0 { continue }
+        let img=a.images[id]
+        let sw=(160.0*img.w.to_f64()/d).ceil().to_i64()
+        let sh=(176.0*img.h.to_f64()/d).ceil().to_i64()
+        let sx=(160.0+side*160.0/d).to_i64()-sw/2
+        let sy=row(shot.z,eye,d)-sh/2
+        blit(mut f,img,a.rgb,sx,sy,sw,sh,d,0)
+    }
+    let selected=weapon(p.weapon)
+    let gun=if p.weapon==2 && p.cooldown>=4 && p.cooldown<11 {
+        if p.cooldown>=7 { tag("PISGC0") } else { tag("PISGD0") }
+    } else if p.cooldown>selected.cooldown*2/3 { selected.recoil } else { selected.idle }
     if p.hp>0 {
         let g=a.images[picture(a,gun)]
         let gx=(p.bob.cos()*4.0).to_i64()
         let gy=(p.bob.sin().abs()*4.0).to_i64()-8
         blit(mut f,g,a.rgb,gx-g.left,gy-g.top,g.w.to_i64(),g.h.to_i64(),0.0,0)
-        if (p.armed && p.cooldown>=28) || (!p.armed && p.cooldown>=12) {
-            let name=if p.armed { tag("SHTFA0") } else { tag("PISFA0") }
+        if selected.flash!=0 && p.cooldown>selected.cooldown-3 && p.cooldown>0 {
+            let name=selected.flash
             let s=a.images[picture(a,name)]
             blit(mut f,s,a.rgb,gx-s.left,gy-s.top,s.w.to_i64(),s.h.to_i64(),-0.5,0)
         }
@@ -72,14 +107,40 @@ pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
         let tint:u32=if p.pain>0 || p.hp==0 { 0x700000 } else { 0x645010 }
         for i:u64 in 0..53760 { f.color[i]=((f.color[i]>>1)&0x7f7f7f)+tint }
     }
+    if p.invul>0 || p.visor>0 || p.suit>0 {
+        for i:u64 in 0..53760 {
+            let c=f.color[i]
+            if p.invul>0 { f.color[i]=0xffffff^c }
+            else if p.visor>0 { f.color[i]=((c>>1)&0x7f7f7f)+0x707070 }
+            else { f.color[i]=((c>>1)&0x7f7f7f)+0x206020 }
+        }
+    }
     for i:u64 in 53760..64000 { f.color[i]=0; f.depth[i]=1000.0 }
     hud(mut f,a,tag("STBAR"),0,168)
     for i:u64 in 53760..64000 { f.depth[i]=0.0 }
     hud(mut f,a,tag("STARMS"),104,168)
-    hud(mut f,a,tag("STFST00"),148,170)
+    let tier=std.num.clamp((100-p.hp)/20,0i64,4i64).to_u64()
+    let face=if p.hp==0 { tag("STFDEAD0") } else if p.invul>0 { tag("STFGOD0") }
+        else if p.pain>0 { tag("STFOUCH0")+(tier<<56) }
+        else if p.cooldown>0 { tag("STFKILL0")+(tier<<56) } else { tag("STFST00")+(tier<<40) }
+    hud(mut f,a,face,148,170)
+    for i:u64 in 0..3 {
+        if p.keys&(1u64<<i)!=0 { hud(mut f,a,tag("STKEYS0")+(i<<48),239,171+i.to_i64()*10) }
+    }
+    let owned=[2u64,3,4,5,6,7]
+    for id in owned {
+        if p.owned&(1u64<<id)!=0 { small(mut f,a,111+((id-2)%3).to_i64()*12,172+((id-2)/3).to_i64()*10,id.to_i64()) }
+    }
+    let amounts=[p.bullets,p.shells,p.rockets,p.cells]
+    let caps=[200i64,50,50,300]
+    for i:u64 in 0..4 {
+        let y=173+i.to_i64()*6
+        small(mut f,a,284,y,amounts[i])
+        small(mut f,a,310,y,if p.pack { 2*caps[i] } else { caps[i] })
+    }
     hud(mut f,a,tag("STTPRCNT"),90,171)
     hud(mut f,a,tag("STTPRCNT"),221,171)
-    digits(mut f,a,44,if p.armed { p.shells } else { p.bullets })
+    if selected.ammo!=Ammo.Free { digits(mut f,a,44,ammo_left(p,selected.ammo)) }
     digits(mut f,a,90,p.hp)
     digits(mut f,a,221,p.armor)
 }

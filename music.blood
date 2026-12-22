@@ -1,0 +1,132 @@
+// GPL-2.0-or-later. Parse SMF 0/1 and Doom MUS into a 22050 Hz event timeline.
+namespace doomport
+
+@derive(Copy)
+pub struct Note { frame:u64, channel:u64, note:u64, vol:u64, order:u64 }
+priv fn push_note(mut out:Vec<Note>,frame:u64,channel:u64,note:u64,vol:u64) {
+    let order=out.len()
+    out.push(Note { frame,channel,note,vol,order })
+}
+priv fn be16(b:[u8],p:u64) -> u64 { b[p].to_u64()*256+b[p+1].to_u64() }
+priv fn vlq(b:[u8],mut p:u64) -> u64 {
+    let n:u64=0
+    for k:u64 in 0..4 {
+        if p>=b.len() { return std.u64.MAX }
+        let c=b[p].to_u64()
+        p+=1
+        n=n*128+(c&127)
+        if c<128 { return n }
+    }
+    std.u64.MAX
+}
+priv fn track(b:[u8],mut out:Vec<Note>) -> bool {
+    let p:u64=0
+    let time:u64=0
+    let status:u64=0
+    while p<b.len() {
+        let delta=vlq(b,mut p)
+        if delta>10000000 || time>100000000 || p>=b.len() || out.len()>=500000 { return false }
+        time+=delta
+        if b[p]>=128 { status=b[p].to_u64(); p+=1 }
+        if status==255 || status==240 || status==247 {
+            let meta=status==255
+            if p>=b.len() { return false }
+            let kind=b[p]
+            if meta { p+=1 }
+            let n=vlq(b,mut p)
+            if n>b.len()-p { return false }
+            if meta && kind==81 && n==3 {
+                let tempo=be16(b,p)*256+b[p+2].to_u64()
+                if tempo>0 { push_note(mut out,time,16,0,tempo) }
+            }
+            if meta && kind==47 { return true }
+            p+=n; status=0
+        } else {
+            if status<128 || status>=240 || p>=b.len() { return false }
+            let kind=status>>4
+            let channel=status&15
+            let key_id=b[p].to_u64()
+            if key_id>127 { return false }
+            p+=1
+            if kind==12 || kind==13 { continue }
+            if p>=b.len() || b[p]>127 { return false }
+            let vel=b[p].to_u64()
+            p+=1
+            if kind==8 || kind==9 { push_note(mut out,time,channel,key_id,if kind==8 { 0 } else { vel }) }
+        }
+    }
+    true
+}
+priv fn mus(b:[u8]) -> Vec<Note> {
+    let p=word(b,6)
+    let end=p+word(b,4)
+    if p<16 || end>b.len() { return [] }
+    let velocity=Vec.filled<u64>(16,100)
+    let out:Vec<Note>=[]
+    let ticks:u64=0
+    while p<end {
+        let code=b[p].to_u64()
+        p+=1
+        let kind=(code>>4)&7
+        let ch=code&15
+        let channel=if ch==15 { 9u64 } else if ch>=9 { ch+1 } else { ch }
+        if kind==6 { return out }
+        if p>=end || kind>4 { return [] }
+        let key_id=b[p].to_u64()
+        p+=1
+        if kind==1 && key_id>=128 {
+            if p>=end { return [] }
+            velocity[ch]=b[p].to_u64()&127; p+=1
+        }
+        if kind<=1 { push_note(mut out,ticks*22050/140,channel,key_id&127,if kind==0 { 0 } else { velocity[ch] }) }
+        if kind==4 { p+=1 }
+        if code&128!=0 {
+            let delta=vlq(b,mut p)
+            if delta>1000000 || ticks>100000000 { return [] }
+            ticks+=delta
+        }
+    }
+    []
+}
+pub fn score(b:[u8]) -> Vec<Note> {
+    if b.len()<14 || b.len()>4194304 { return [] }
+    if longword(b,0)==0x1a53554d { return mus(b) }
+    if longword(b,0)!=0x6468544d || be16(b,8)>1 { return [] }
+    let division=be16(b,12)
+    if division==0 || division>=32768 { return [] }
+    let p=8+be16(b,4)*65536+be16(b,6)
+    let events:Vec<Note>=[]
+    for i in 0..be16(b,10) {
+        if p+8>b.len() || longword(b,p)!=0x6b72544d { return [] }
+        let size=be16(b,p+4)*65536+be16(b,p+6)
+        p+=8
+        if p+size>b.len() || !track(b[p..p+size],mut events) { return [] }
+        p+=size
+    }
+    events.sort_by { x,y =>
+        if x.frame<y.frame || (x.frame==y.frame && x.order<y.order) { .Less }
+        else if x.frame==y.frame && x.order==y.order { .Equal }
+        else { .Greater }
+    }
+    let last:u64=0
+    let elapsed:f64=0.0
+    let tempo:u64=500000
+    let notes:Vec<Note>=[]
+    for e in events {
+        elapsed+=(e.frame-last).to_f64()*tempo.to_f64()*0.02205/division.to_f64()
+        last=e.frame
+        if e.channel==16 { tempo=e.vol }
+        else { push_note(mut notes,elapsed.round().to_u64(),e.channel,e.note,e.vol) }
+    }
+    notes
+}
+pub fn music_key(level:u64) -> u64 {
+    if level&255==69 { return (level<<16)|tag("D_") }
+    let tens=(level>>24)&255
+    let units=(level>>32)&255
+    if tens<48 || tens>51 || units<48 || units>57 { return 0 }
+    let n=(tens-48)*10+(units-48)
+    let tracks=["","RUNNIN","STALKS","COUNTD","BETWEE","DOOM","THE_DA","SHAWN","DDTBLU","IN_CIT","DEAD","STLKS2","THEDA2","DOOM2","DDTBL2","RUNNI2","DEAD2","STLKS3","ROMERO","SHAWN2","MESSAG","COUNT2","DDTBL3","AMPIE","THEDA3","ADRIAN","MESSG2","ROMER2","TENSE","SHAWN3","OPENIN","EVIL","ULTIMA"]
+    if n==0 || n>=tracks.len() { return 0 }
+    tag("D_${tracks[n]}")
+}

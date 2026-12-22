@@ -81,10 +81,16 @@ pub fn flat(mut a:Art,b:[u8],d:[Lump],n:u64) -> u64 {
 }
 pub fn thing_name(n:u64) -> u64 {
     match n {
+        64=>tag("VILEA1D1"),66=>tag("SKELA1D1"),67=>tag("FATTA1"),68=>tag("BSPIA1D1"),
+        69=>tag("BOS2A1"),71=>tag("PAINA1"),72=>tag("KEENA0"),84=>tag("SSWVA1"),88=>tag("BBRNA0"),
+        7=>tag("SPIDA1"),16=>tag("CYBRA1"),
         3004 => tag("POSSA1"), 9 => tag("SPOSA1"), 3001 => tag("TROOA1"),
         3002 => tag("SARGA1"), 58 => tag("SARGA1"), 3003 => tag("BOSSA1"),
         3005 => tag("HEADA1"), 3006 => tag("SKULA1"), 65 => tag("CPOSA1"),
+        83=>tag("MEGAA0"),2022=>tag("PINVA0"),2023=>tag("PSTRA0"),2024=>tag("PINSA0"),2025=>tag("SUITA0"),2045=>tag("PVISA0"),
+        38=>tag("RSKUA0"),39=>tag("YSKUA0"),40=>tag("BSKUA0"),
         5 => tag("BKEYA0"), 6 => tag("YKEYA0"), 13 => tag("RKEYA0"),
+        82=>tag("SGN2A0"),2006=>tag("BFUGA0"),2046=>tag("BROKA0"),2047=>tag("CELLA0"),17=>tag("CELPA0"),
         2001 => tag("SHOTA0"), 2002 => tag("MGUNA0"), 2003 => tag("LAUNA0"),
         2004 => tag("PLASA0"), 2005 => tag("CSAWA0"), 2007 => tag("CLIPA0"),
         2008 => tag("SHELA0"), 2010 => tag("ROCKA0"), 2011 => tag("STIMA0"),
@@ -126,6 +132,28 @@ pub fn assets(b:[u8],d:[Lump],mut w:Level) -> Art {
     for n in ["PISGA0","PISGB0","PISGC0","PISGD0","PISFA0","STBAR","STARMS","STFST00","STTPRCNT","POSSL0","SPOSL0","TROOM0","SARGN0","SHTGA0","SHTGB0","SHTFA0","SHTFB0"] {
         let _ = sprite(mut a,b,d,tag(n))
     }
-    for i:u64 in 0..10 { let _ = sprite(mut a,b,d,tag("STTNUM$i")) }
+    for id in [3001u64,9,3002,65,3003,69,3005,64,66,67,68,7,16,84,72,88] {
+        let _=sprite(mut a,b,d,remains(id))
+    }
+    for n in ["MISLA5","MISLB0","BEXPB0","BFE1B0","PLSEC0","BAL1C0","PLSSA0","BFS1A0","BAL2A0","APLSA0","BAL7A1A5","BAL1A0"] {
+        let _=sprite(mut a,b,d,tag(n))
+    }
+    for id:u64 in 1..=9 {
+        let spec=weapon(id)
+        for n in [spec.idle,spec.recoil,spec.flash] { let _=sprite(mut a,b,d,n) }
+    }
+    for n in ["M_DOOM","M_PAUSE","M_SKULL1","M_SKULL2","M_NGAME","M_LOADG","M_SAVEG","M_QUITG","STFDEAD0","STFGOD0"] {
+        let _=sprite(mut a,b,d,tag(n))
+    }
+    for i:u64 in 0..5 {
+        let _=sprite(mut a,b,d,tag("STFST${i}0"))
+        let _=sprite(mut a,b,d,tag("STFOUCH$i"))
+        let _=sprite(mut a,b,d,tag("STFKILL$i"))
+    }
+    for i:u64 in 0..10 {
+        let _=sprite(mut a,b,d,tag("STTNUM$i"))
+        let _=sprite(mut a,b,d,tag("STYSNUM$i"))
+        if i<3 { let _=sprite(mut a,b,d,tag("STKEYS$i")) }
+    }
     a
 }

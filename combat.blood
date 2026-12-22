@@ -1,0 +1,138 @@
+// GPL-2.0-or-later. Projectile movement, impacts, P_RadiusAttack and A_BFGSpray.
+namespace doomport
+
+pub fn spawn_hp(kind:u64) -> i64 {
+    match kind {
+        3004=>20,9=>30,65=>70,3001=>60,3002=>150,58=>150,3005=>400,3006=>100,
+        3003=>1000,69=>500,64=>700,66=>300,67=>600,68=>500,71=>400,
+        7=>3000,16=>4000,84=>50,72=>100,88=>250,2035=>20,_=>0,
+    }
+}
+pub fn remains(kind:u64) -> u64 {
+    tag(match kind {
+        3001=>"TROOM0",9=>"SPOSL0",3002=>"SARGN0",58=>"SARGN0",65=>"CPOSL0",
+        3003=>"BOSSO0",69=>"BOS2O0",3005=>"HEADL0",3006=>"",71=>"",2035=>"",
+        64=>"VILEZ0",66=>"SKELQ0",67=>"FATTT0",68=>"BSPIP0",7=>"SPIDS0",
+        16=>"CYBRP0",84=>"SSWVN0",72=>"KEENL0",88=>"BBRND0",_=>"POSSL0",
+    })
+}
+@derive(Copy,std.Json)
+pub struct Shot { x:f64,y:f64,z:f64,angle:f64,vz:f64,kind:u64,age:u64,burst:u64,hostile:bool }
+pub fn launch(mut w:Level,kind:u64,x:f64,y:f64,z:f64,angle:f64,vz:f64,hostile:bool) {
+    if w.shots.len()<512 { w.shots.push(Shot { x,y,z,angle,vz,kind,age:0,burst:0,hostile }) }
+}
+pub fn hurt(mut w:Level,mut p:Player,a:Art,id:u64,amount:i64) {
+    let t=w.things[id]
+    if t.hp<=0 { return }
+    t.hp-=amount
+    t.delay=12
+    if t.hp<=0 {
+        if t.kind==2035 { launch(mut w,2035,t.x,t.y,t.z+16.0,0.0,0.0,false) }
+        else if t.kind==88 { p.done=true }
+        else { p.kills+=1 }
+        t.pic=picture(a,remains(t.kind))
+        t.kind=0
+    }
+    w.things[id]=t
+}
+pub fn aim(w:Level,z:f64,angle:f64,limit:f64) -> u64 {
+    let dx=angle.cos()
+    let dy=angle.sin()
+    let best=limit
+    let id=w.things.len()
+    for i in 0..w.things.len() {
+        let t=w.things[i]
+        if t.hp<=0 { continue }
+        let x=t.x-w.x
+        let y=t.y-w.y
+        let dist=x*dx+y*dy
+        if dist>0.0 && dist<best && (x*dy-y*dx).abs()<20.0 && clear_path(w,w.x,w.y,z,t.x,t.y,t.z+28.0) { best=dist; id=i }
+    }
+    id
+}
+pub fn splash(distance:f64,kind:u64) -> i64 {
+    if kind!=5 && kind!=2035 { return 0 }
+    std.num.clamp(144-distance.to_i64(),0i64,128i64)
+}
+priv fn detonate(mut w:Level,mut p:Player,a:Art,s:Shot) {
+    if s.kind==7 {
+        for ray:u64 in 0..40 {
+            let angle=s.angle+(ray.to_f64()-20.0)*std.f64.PI/80.0
+            let id=aim(w,p.z+32.0,angle,1024.0)
+            if id>=w.things.len() { continue }
+            let points:i64=0
+            for j:u64 in 0..15 { points+=1+(random(mut p.index)&7) }
+            hurt(mut w,mut p,a,id,points)
+        }
+        p.sound=tag("DSRXPLOD")
+        return
+    }
+    if s.kind!=5 && s.kind!=2035 { return }
+    p.sound=tag("DSBAREXP")
+    let hp=splash(std.num.max((s.x-w.x).abs(),(s.y-w.y).abs()),s.kind)
+    if hp>0 && clear_path(w,s.x,s.y,s.z,w.x,w.y,p.z+32.0) { damage(mut p,hp) }
+    for i in 0..w.things.len() {
+        let t=w.things[i]
+        if t.hp<=0 || t.kind==7 || t.kind==16 { continue }
+        let amount=splash(std.num.max((s.x-t.x).abs(),(s.y-t.y).abs()),s.kind)
+        if amount>0 && clear_path(w,s.x,s.y,s.z,t.x,t.y,t.z+28.0) { hurt(mut w,mut p,a,i,amount) }
+    }
+}
+pub fn speed_of(kind:u64) -> f64 {
+    match kind { 5=>20.0,6=>25.0,7=>25.0,3001=>10.0,3005=>10.0,68=>25.0,_=>15.0 }
+}
+pub fn missiles(mut w:Level,mut p:Player,a:Art) {
+    let n=w.shots.len()
+    if n==0 { return }
+    let write:u64=0
+    for i in 0..n {
+        let s=w.shots[i]
+        s.age+=1
+        if s.burst>0 {
+            s.burst-=1
+            if s.burst==0 { continue }
+        } else {
+            let speed=speed_of(s.kind)
+            let x=s.x+speed*s.angle.cos()
+            let y=s.y+speed*s.angle.sin()
+            let z=s.z+s.vz
+            let hit=s.kind==2035 || s.age>200 || !clear_path(w,s.x,s.y,s.z,x,y,z)
+            if !hit {
+                s.x=x; s.y=y; s.z=z
+                if s.hostile {
+                    if (x-w.x).abs()<20.0 && (y-w.y).abs()<20.0 && (z-p.z-28.0).abs()<32.0 {
+                        let base:i64=match s.kind { 5=>20,3001=>3,3005=>5,68=>5,_=>8 }
+                        let amount=base*(1+random(mut p.index)%8)
+                        damage(mut p,amount)
+                        hit=true
+                    }
+                } else {
+                    for j in 0..w.things.len() {
+                        let t=w.things[j]
+                        if t.hp>0 && (t.x-x).abs()<24.0 && (t.y-y).abs()<24.0 && (z-t.z-28.0).abs()<32.0 {
+                            let base:i64=if s.kind==5 { 20 } else if s.kind==7 { 100 } else { 5 }
+                            let amount=base*(1+random(mut p.index)%8)
+                            hurt(mut w,mut p,a,j,amount)
+                            hit=true
+                            break
+                        }
+                    }
+                }
+            }
+            if hit { detonate(mut w,mut p,a,s); s.burst=8 }
+        }
+        w.shots[write]=s
+        write+=1
+    }
+    // Exploding barrels may have appended more projectiles during the tick.
+    let end=w.shots.len()
+    for i in n..end { let extra=w.shots[i]; w.shots[write]=extra; write+=1 }
+    while w.shots.len()>write { let _=(try w.shots.pop()).ok() }
+}
+
+pub fn shot_name(s:Shot) -> u64 {
+    if s.burst>0 {
+        return tag(match s.kind { 5=>"MISLB0",2035=>"BEXPB0",7=>"BFE1B0",6=>"PLSEC0",_=>"BAL1C0" })
+    }
+    tag(match s.kind { 5=>"MISLA5",6=>"PLSSA0",7=>"BFS1A0",3005=>"BAL2A0",68=>"APLSA0",3003=>"BAL7A1A5",69=>"BAL7A1A5",_=>"BAL1A0" })
+}

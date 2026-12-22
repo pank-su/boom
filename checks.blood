@@ -65,6 +65,48 @@ test "a pistol hit consumes ammo, a shot on cooldown does not" {
     assert fire(mut p)
     assert p.bullets==49 && !fire(mut p) && p.bullets==49
 }
+test "arsenal unlocks only picked weapons, never pays ammo twice" {
+    let p=player(0.0)
+    choose(mut p,7)
+    assert p.weapon==2
+    assert pickup(mut p,2006) && p.weapon==7 && p.cells==40
+    assert fire(mut p) && p.cells==0
+    assert !fire(mut p) && p.cells==0
+    assert pickup(mut p,82) && p.weapon==9 && p.shells==8
+    p.cooldown=0
+    assert fire(mut p) && p.shells==6
+    p.cooldown=0
+    assert pickup(mut p,2005) && p.weapon==8 && fire(mut p) && p.bullets==50
+}
+test "backpack doubles capacity once and full ammo stays on floor" {
+    let p=player(0.0)
+    p.bullets=200
+    assert !pickup(mut p,2007)
+    assert pickup(mut p,8) && pickup(mut p,8)
+    assert p.bullets==220 && p.rockets==2 && p.cells==40 && p.shells==8
+    p.bullets=399
+    assert pickup(mut p,2048) && p.bullets==400
+    assert !pickup(mut p,2048)
+}
+test "missiles move before impact, plasma has no radial damage and rockets stop at walls" {
+    let w=empty_level()
+    let p=player(0.0)
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let wall=Edge { ax:31.0,ay:6.0,dx:0.0,dy: -12.0,front:0,back:NONE,len:12.0,flags:1,action:0,group:0 }
+    w.lines.push(wall)
+    let grid=make_grid(w.lines)
+    w.grid=move grid
+    launch(mut w,5,0.0,0.0,32.0,0.0,0.0,false)
+    missiles(mut w,mut p,a)
+    assert w.shots.len()==1 && w.shots[0].x==20.0 && p.hp==100
+    missiles(mut w,mut p,a)
+    assert w.shots[0].burst>0 && p.hp<100
+    assert splash(20.0,6)==0 && splash(200.0,5)==0
+}
+test "monster roster distinguishes bosses, ranged enemies and props" {
+    assert spawn_hp(16)==4000 && spawn_hp(7)==3000 && spawn_hp(3003)==1000
+    assert spawn_hp(66)==300 && spawn_hp(3004)==20 && spawn_hp(2048)==0
+}
 test "the original pseudo-random table starts at index one and wraps" {
     let n:u64=0
     assert random(mut n)==8 && random(mut n)==109
@@ -112,6 +154,76 @@ test "campaign progression covers numbered and episode maps" {
     assert next_map("E1M1")=="E1M2"
     assert next_map("E1M8")==""
     assert next_map("MAP30")==""
+}
+
+test "floor lift waits before returning and a closing door reopens above a player" {
+    let r=Room { low:16.0,high:144.0,floor_pic:0,ceil_pic:0,light:192,group:1,special:0,target:144.0 }
+    let track=motion(.Lift,16.0,0.0,4.0,105)
+    for i:u64 in 0..4 { advance(mut r,mut track,false) }
+    assert r.low==0.0 && track.wait==105
+    for i:u64 in 0..109 { advance(mut r,mut track,false) }
+    assert r.low==16.0 && track.kind==MotionKind.Idle
+    r.high=74.0
+    track=motion(.Door,144.0,16.0,4.0,0)
+    advance(mut r,mut track,true)
+    assert track.goal==144.0 && r.high>=72.0
+}
+test "secret exits and keys respect DOOM episode and commercial routes" {
+    assert route("E1M3",true)=="E1M9" && route("E1M9",false)=="E1M4"
+    assert route("MAP15",true)=="MAP31" && route("MAP31",true)=="MAP32"
+    assert route("MAP32",false)=="MAP16"
+    assert required_key(33)==4 && required_key(34)==2 && required_key(99)==1
+}
+
+test "save restores actors, projectiles and player together or rejects the whole snapshot" {
+    let w=empty_level()
+    let p=player(0.0)
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    w.x=1.25
+    p.hp=78
+    launch(mut w,5,0.0,2.0,32.0,1.0,0.0,false)
+    let text=save_text(w,p,91)
+    p.hp=12
+    w.x=10.0
+    w.shots.clear()
+    assert !restore(mut w,mut p,art,92,text)
+    assert !restore(mut w,mut p,art,91,"{")
+    assert w.shots.len()==0 && p.hp==12 && w.x==10.0
+    assert restore(mut w,mut p,art,91,text)
+    assert w.shots.len()==1 && p.hp==78 && w.x==1.25
+}
+test "green armor does not replace blue; radiation suit and god sphere have finite timers" {
+    let p=player(0.0)
+    assert pickup(mut p,2019) && !pickup(mut p,2018)
+    damage(mut p,20)
+    assert p.hp==90 && p.armor==190
+    assert pickup(mut p,2022) && pickup(mut p,2025)
+    damage(mut p,99)
+    assert p.hp==90 && p.suit==2100 && p.invul==1050
+}
+
+test "MIDI duration honours running status and tempo; MUS channels release correctly" {
+    let midi:[u8;33]=[77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,11,0,144,69,100,96,69,0,0,255,47,0]
+    let song=score(midi)
+    assert song.len()==2 && song[0].note==69 && song[1].frame==11025 && song[1].vol==0
+    let mus:[u8;23]=[77,85,83,26,7,0,16,0,1,0,0,0,0,0,0,0,144,197,100,70,0,69,96]
+    let tune=score(mus)
+    assert tune.len()==2 && tune[1].frame==11025
+    assert score(midi[0..17]).len()==0
+}
+test "audio mixes multiple DMX channels without overflow" {
+    let audio=mixer([])
+    let wave:[u8;12]=[3,0,34,86,4,0,0,0,252,4,128,200]
+    play_fx(mut audio,wave)
+    play_fx(mut audio,wave)
+    let pcm=mix(mut audio)
+    assert pcm.len()==630 && pcm[0]>128 && pcm[1]<128 && pcm[2]==128 && pcm[629]==128
+}
+
+test "menu selection wraps both directions" {
+    assert move_selection(0, -1)==4
+    assert move_selection(4, 1)==0
+    assert move_selection(2, 1)==3
 }
 
 test "SDL scancodes map to DOOM controls on any keyboard layout" {

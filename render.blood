@@ -1,10 +1,46 @@
 // GPL-2.0-or-later. Column renderer. Portals clip the range of rows left to draw.
 namespace doomport
 
-pub struct Frame { color: Vec<u32>, depth: Vec<f64> }
-pub fn frame() -> Frame { Frame { color:Vec.filled<u32>(64000,0),depth:Vec.filled<f64>(64000,0.0) } }
+pub struct Frame {
+    color:Vec<u32>, depth:Vec<f64>, bins:Vec<Vec<u64>>, seen:Vec<u64>, generation:u64
+}
+
+// A bit covers 20 columns. Keep ambiguous near-plane edges in every bin:
+// precise ray/segment tests still run, in their original order.
+pub fn span_mask(az:f64,ax:f64,bz:f64,bx:f64) -> u64 {
+    if az< -0.01 && bz< -0.01 { return 0 }
+    if az<=0.01 || bz<=0.01 { return 65535 }
+    let left=std.num.min((ax-0.01)/az,(bx-0.01)/bz)
+    let right=std.num.max((ax+0.01)/az,(bx+0.01)/bz)
+    if right< -1.0 || left>1.0 { return 0 }
+    let i=bound((8.0+left*8.0).floor().to_i64(),0,15)
+    let j=bound((8.0+right*8.0).floor().to_i64(),0,15)
+    ((1u64<<(j+1))-1) ^ ((1u64<<i)-1)
+}
+priv fn prepare(mut f:Frame,w:Level,sec:u64,dx:f64,dy:f64) {
+    f.seen[sec]=f.generation
+    let base=sec*16
+    for k:u64 in 0..16 { f.bins[base+k].clear() }
+    for id in w.links[sec] {
+        let e=w.lines[id]
+        if e.back!=NONE && w.sides[e.front].sector==w.sides[e.back].sector { continue }
+        let x=e.ax-w.x
+        let y=e.ay-w.y
+        let u=x+e.dx
+        let v=y+e.dy
+        let bits=span_mask(x*dx+y*dy,x*dy-y*dx,u*dx+v*dy,u*dy-v*dx)
+        if bits==0 { continue }
+        for k:u64 in 0..16 {
+            if bits&(1u64<<k)!=0 { f.bins[base+k].push(id) }
+        }
+    }
+}
+pub fn frame() -> Frame { Frame { color:Vec.filled<u32>(64000,0),depth:Vec.filled<f64>(64000,0.0),bins:[],seen:[],generation:0 } }
+@inline(always)
+pub fn tile64(x:f64) -> u64 { (x.floor().to_i64() & 63).to_u64() }
 @inline
 pub fn wrap(x:f64, size:u64) -> u64 {
+    if size & (size-1)==0 { return (x.floor().to_i64() & (size.to_i64()-1)).to_u64() }
     let n=size.to_i64()
     let v=x.floor().to_i64()%n
     if v<0 { (v+n).to_u64() } else { v.to_u64() }
@@ -35,9 +71,10 @@ pub fn plane(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,z:f64,pic:u64,light:u64) {
             f.depth[p]=100000.0
         } else {
             let t=((r.eye-z)*176.0/(i.to_f64()-83.5)).abs()
-            let x=wrap(r.x+t*r.vx,img.w)
-            let y=wrap(-r.y-t*r.vy,img.h)
-            let c=img.data[y*img.w+x].to_u64()&255
+            let u=r.x+t*r.vx
+            let v= -r.y-t*r.vy
+            let off=if img.w==64 && img.h==64 { (tile64(v)<<6)|tile64(u) } else { wrap(v,img.h)*img.w+wrap(u,img.w) }
+            let c=img.data[off].to_u64()&255
             f.color[p]=a.rgb[shade(light,t)+c]
             f.depth[p]=t
         }
@@ -57,7 +94,7 @@ pub fn wall(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,tex:u64,u:f64,anchor:f64,t:f64
     }
 }
 
-pub fn column(mut f:Frame,a:Art,w:Level,r:Ray,start:u64) {
+pub fn column(mut f:Frame,a:Art,w:Level,r:Ray,start:u64,dx:f64,dy:f64) {
     let sec=start
     let near=0.00001
     let lo:u64=0
@@ -65,9 +102,9 @@ pub fn column(mut f:Frame,a:Art,w:Level,r:Ray,start:u64) {
     for pass:u64 in 0..96 {
         let t=100000.0
         let hit=NONE
-        for id in w.links[sec] {
+        if f.seen[sec]!=f.generation { prepare(mut f,w,sec,dx,dy) }
+        for id in f.bins[sec*16+r.col/20] {
             let e=w.lines[id]
-            if e.back!=NONE && w.sides[e.front].sector==w.sides[e.back].sector { continue }
             let dist=cross_at(e,r.x,r.y,r.vx,r.vy)
             if dist>near && dist<t { t=dist; hit=id }
         }
@@ -108,8 +145,13 @@ pub fn view_level(mut f:Frame,a:Art,w:Level,eye:f64) {
     let dx=w.yaw.cos()
     let dy=w.yaw.sin()
     let sec=sector_at(w,w.x,w.y)
+    f.generation+=1
+    while f.seen.len()<w.rooms.len() {
+        f.seen.push(0)
+        for k:u64 in 0..16 { f.bins.push([]) }
+    }
     for col:u64 in 0..320 {
         let k=(col.to_f64()-159.5)/160.0
-        column(mut f,a,w,Ray { x:w.x,y:w.y,vx:dx+k*dy,vy:dy-k*dx,eye,col,sky_x:col.to_f64()*0.8-w.yaw*163.0 },sec)
+        column(mut f,a,w,Ray { x:w.x,y:w.y,vx:dx+k*dy,vy:dy-k*dx,eye,col,sky_x:col.to_f64()*0.8-w.yaw*163.0 },sec,dx,dy)
     }
 }

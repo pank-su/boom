@@ -1,0 +1,48 @@
+// GPL-2.0-or-later. Rebuild conservative 128-unit BLOCKMAP lists from linedefs.
+// A malformed or pathologically dense grid falls back to one complete list.
+namespace doomport
+
+pub struct Grid { x:f64, y:f64, cols:u64, rows:u64, cells:Vec<Vec<u64>> }
+priv fn one_cell(lines:[Edge]) -> Grid {
+    let ids:Vec<u64>=[]
+    for i in 0..lines.len() { ids.push(i) }
+    let cells:Vec<Vec<u64>>=[]
+    cells.push(move ids)
+    Grid { x:0.0,y:0.0,cols:1,rows:1,cells:move cells }
+}
+@inline
+pub fn cell(g:Grid,x:f64,y:f64) -> u64 {
+    let ix=bound(((x-g.x)/128.0).floor().to_i64(),0,g.cols-1)
+    let iy=bound(((y-g.y)/128.0).floor().to_i64(),0,g.rows-1)
+    iy*g.cols+ix
+}
+pub fn make_grid(lines:[Edge]) -> Grid {
+    if lines.len()==0 { return one_cell(lines) }
+    let x=lines[0].ax
+    let y=lines[0].ay
+    let max_x=x
+    let max_y=y
+    for e in lines {
+        x=std.num.min(x,std.num.min(e.ax,e.ax+e.dx))
+        y=std.num.min(y,std.num.min(e.ay,e.ay+e.dy))
+        max_x=std.num.max(max_x,std.num.max(e.ax,e.ax+e.dx))
+        max_y=std.num.max(max_y,std.num.max(e.ay,e.ay+e.dy))
+    }
+    let cols=((max_x-x)/128.0).floor().to_u64()+1
+    let rows=((max_y-y)/128.0).floor().to_u64()+1
+    if cols*rows>262144 { return one_cell(lines) }
+    let g=Grid { x,y,cols,rows,cells:[] }
+    for i in 0..cols*rows { g.cells.push([]) }
+    let total:u64=0
+    for i in 0..lines.len() {
+        let e=lines[i]
+        let a=cell(g,std.num.min(e.ax,e.ax+e.dx)-0.01,std.num.min(e.ay,e.ay+e.dy)-0.01)
+        let b=cell(g,std.num.max(e.ax,e.ax+e.dx)+0.01,std.num.max(e.ay,e.ay+e.dy)+0.01)
+        total+=(b/cols+1-a/cols)*(b%cols+1-a%cols)
+        if total>2000000 { return one_cell(lines) }
+        for row_id in a/cols..=b/cols {
+            for col in a%cols..=b%cols { g.cells[row_id*cols+col].push(i) }
+        }
+    }
+    g
+}

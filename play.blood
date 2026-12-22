@@ -14,29 +14,45 @@ pub fn passable(flags:u64,from_z:f64,low:f64,high:f64) -> bool {
     flags&1==0 && low-from_z<=24.0 && high-std.num.max(from_z,low)>=56.0
 }
 pub fn clear_path(w:Level,x:f64,y:f64,z:f64,tx:f64,ty:f64,tz:f64) -> bool {
-    for e in w.lines {
-        let t=cross_at(e,x,y,tx-x,ty-y)
-        if t<=0.00001 || t>=0.99999 { continue }
-        if e.back==NONE { return false }
-        let a=w.rooms[w.sides[e.front].sector]
-        let b=w.rooms[w.sides[e.back].sector]
-        let h=z+(tz-z)*t
-        if h<=std.num.max(a.low,b.low) || h>=std.num.min(a.high,b.high) { return false }
+    let cols=w.grid.cols
+    let first=cell(w.grid,std.num.min(x,tx),std.num.min(y,ty))
+    let last=cell(w.grid,std.num.max(x,tx),std.num.max(y,ty))
+    for row_id in first/cols..=last/cols {
+        for col in first%cols..=last%cols {
+            for id in w.grid.cells[row_id*cols+col] {
+                let e=w.lines[id]
+                let t=cross_at(e,x,y,tx-x,ty-y)
+                if t<=0.00001 || t>=0.99999 { continue }
+                if e.back==NONE { return false }
+                let a=w.rooms[w.sides[e.front].sector]
+                let b=w.rooms[w.sides[e.back].sector]
+                let h=z+(tz-z)*t
+                if h<=std.num.max(a.low,b.low) || h>=std.num.min(a.high,b.high) { return false }
+            }
+        }
     }
     true
 }
 pub fn can_step(w:Level,x:f64,y:f64,px:f64,py:f64,z:f64) -> bool {
-    for e in w.lines {
-        if e.len<0.001 || (px-e.ax).abs()>e.dx.abs()+14.0 || (py-e.ay).abs()>e.dy.abs()+14.0 { continue }
-        let k=std.num.clamp(((px-e.ax)*e.dx+(py-e.ay)*e.dy)/(e.len*e.len),0.0,1.0)
-        let a=e.ax+e.dx*k
-        let b=e.ay+e.dy*k
-        let nd=(px-a)*(px-a)+(py-b)*(py-b)
-        if nd>=196.0 || nd>=(x-a)*(x-a)+(y-b)*(y-b) { continue }
-        if e.back==NONE { return false }
-        let left=w.rooms[w.sides[e.front].sector]
-        let right=w.rooms[w.sides[e.back].sector]
-        if !passable(e.flags,z,std.num.max(left.low,right.low),std.num.min(left.high,right.high)) { return false }
+    let cols=w.grid.cols
+    let first=cell(w.grid,px-14.0,py-14.0)
+    let last=cell(w.grid,px+14.0,py+14.0)
+    for row_id in first/cols..=last/cols {
+        for col in first%cols..=last%cols {
+            for id in w.grid.cells[row_id*cols+col] {
+                let e=w.lines[id]
+                if e.len<0.001 || (px-e.ax).abs()>e.dx.abs()+14.0 || (py-e.ay).abs()>e.dy.abs()+14.0 { continue }
+                let k=std.num.clamp(((px-e.ax)*e.dx+(py-e.ay)*e.dy)/(e.len*e.len),0.0,1.0)
+                let a=e.ax+e.dx*k
+                let b=e.ay+e.dy*k
+                let nd=(px-a)*(px-a)+(py-b)*(py-b)
+                if nd>=196.0 || nd>=(x-a)*(x-a)+(y-b)*(y-b) { continue }
+                if e.back==NONE { return false }
+                let left=w.rooms[w.sides[e.front].sector]
+                let right=w.rooms[w.sides[e.back].sector]
+                if !passable(e.flags,z,std.num.max(left.low,right.low),std.num.min(left.high,right.high)) { return false }
+            }
+        }
     }
     true
 }

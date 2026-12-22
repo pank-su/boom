@@ -68,10 +68,9 @@ pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
             blit(mut f,s,a.rgb,gx-s.left,gy-s.top,s.w.to_i64(),s.h.to_i64(),-0.5,0)
         }
     }
-    for i:u64 in 0..53760 {
-        if f.depth[i]<=0.0 { f.depth[i]=0.01 }
-        if p.pain>0 || p.hp==0 { f.color[i]=((f.color[i]>>1)&0x7f7f7f)+0x700000 }
-        else if p.bonus>0 { f.color[i]=((f.color[i]>>1)&0x7f7f7f)+0x645010 }
+    if p.pain>0 || p.hp==0 || p.bonus>0 {
+        let tint:u32=if p.pain>0 || p.hp==0 { 0x700000 } else { 0x645010 }
+        for i:u64 in 0..53760 { f.color[i]=((f.color[i]>>1)&0x7f7f7f)+tint }
     }
     for i:u64 in 53760..64000 { f.color[i]=0; f.depth[i]=1000.0 }
     hud(mut f,a,tag("STBAR"),0,168)

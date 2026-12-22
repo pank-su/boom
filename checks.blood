@@ -23,6 +23,30 @@ test "column posts keep palette index zero opaque and missing pixels clear" {
     assert img.data[0] == 256 && img.data[1] == 0 && img.data[2] == 42
 }
 
+test "BLOCKMAP includes a wall in both cells of its extent, even left of zero" {
+    let wall=Edge { ax:-160.0,ay:4.0,dx:400.0,dy:0.0,front:0,back:NONE,len:400.0,flags:1,action:0,group:0 }
+    let grid=make_grid([wall])
+    let a=cell(grid,-160.0,4.0)
+    let b=cell(grid,240.0,4.0)
+    assert a!=b && grid.cells[a].len()==1 && grid.cells[b].len()==1
+    assert grid.cells[a][0]==0
+}
+
+test "64 pixel fast path equals signed wrapping for texels" {
+    for i:u64 in 0..2000 {
+        let x=i.to_f64()*0.49-500.25
+        assert tile64(x)==wrap(x,64)
+    }
+}
+
+test "projected column intervals keep visible edges, including near-plane crossings" {
+    let center=span_mask(40.0,-2.0,40.0,2.0)
+    assert center & 0x0180 != 0 && center & 0x8001 == 0
+    assert span_mask(-4.0,0.0,-2.0,1.0)==0
+    assert span_mask(4.0,-7.0,4.0,7.0)==65535
+    assert span_mask(-10.0,1.0,5.0,2.0)&0x8000!=0
+}
+
 test "a 64x64 flat repeats on both sides of zero" {
     assert wrap(-1.0,64)==63
     assert wrap(-64.5,64)==63

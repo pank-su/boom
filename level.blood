@@ -16,7 +16,7 @@ pub struct Thing { x: f64, y: f64, kind: u64, hp: i64, delay: i64, z: f64, pic: 
 @derive(Copy)
 pub struct Node { x:f64,y:f64,dx:f64,dy:f64,right:u64,left:u64 }
 pub struct Level {
-    nodes: Vec<Node>, leaves: Vec<u64>,
+    grid:Grid, nodes: Vec<Node>, leaves: Vec<u64>,
     x: f64, y: f64, yaw: f64, lines: Vec<Edge>, rooms: Vec<Room>, sides: Vec<Side>,
     things: Vec<Thing>, links: Vec<Vec<u64>>, valid: bool
 }
@@ -62,7 +62,7 @@ pub fn sector_at(w: Level, x: f64, y: f64) -> u64 {
     id
 }
 pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
-    let w = Level { x:0.0, y:0.0, yaw:0.0, nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+    let w = Level { x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
     if m+8 >= d.len() { return w }
     let things = d[m+1]
     let lines = d[m+2]
@@ -101,6 +101,8 @@ pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
         w.lines.push(Edge { ax,ay,dx,dy,front,back,len:(dx*dx+dy*dy).sqrt(),flags:word(b,p+4),action:word(b,p+6),group:word(b,p+8) })
     }
     if w.rooms.len()==0 || w.lines.len()==0 || w.lines.len()>=NONE { return w }
+    let grid=make_grid(w.lines)
+    w.grid=move grid
     let segs=d[m+5]
     let subs=d[m+6]
     let nodes=d[m+7]

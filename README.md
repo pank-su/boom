@@ -10,7 +10,7 @@ BOOM is a playable single-player alpha. It runs both Freedoom campaigns but does
 
 ## Native rendering
 
-With ThinLTO enabled for all six engines on an eight-core Apple M1 Pro, BOOM had the lowest median process time on all four live replay inputs. It also had the lowest pooled median between completed views. Three inputs showed a clear lead. Short MAP03 was close: BOOM took 0.54% less time across 108 rounds, but Chocolate Doom won the separate repeat by 0.36%. [Full measurements and limitations](bench/README.md). These are headless tests, not display FPS, gameplay parity or a universal ranking.
+With ThinLTO enabled for all six engines on an eight-core Apple M1 Pro, BOOM had the lowest median process time on all four live replay inputs. It also had the lowest median between completed views in each of 15 series. Short MAP03 was the closest match: across 108 rounds, BOOM took 8.06% less time than Chocolate Doom. [Full measurements and limitations](bench/README.md). These are headless tests, not display FPS, gameplay parity or a universal ranking.
 
 SDL3 play and `immediate` use the same [scoped workers](src/native/worker.blood). The caller and up to four workers draw disjoint bands and join before the next game tic. With five lanes, the previous frame’s render times determine how many columns each lane draws next. Offline playback and recording render up to 16 snapshots in parallel and consume them in order. Game logic and random draws stay sequential. The browser uses a single viewport without a worker pool.
 

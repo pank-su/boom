@@ -65,7 +65,7 @@ CMAKE_PREFIX_PATH="$prefix" python3 bench/boom_family.py dsda-doom "$tmp/dsda" "
 
 ## All six with ThinLTO
 
-For [the visibility comparison](results/m1-pro-visibility.json), use `sh build.sh` for BOOM. Follow the dependency and checkout steps above, then run this block in the same shell after all paths exist. These additional builds go to new directories. The classic script calls Clang directly for doomgeneric, so the temporary copy below adds the explicit compiler argument; environment flags alone would not change it. The CMake programs use the same release options as before plus `-flto=thin` at compile and link time. Platform libraries are not rebuilt with these settings.
+For [guarded texture stepping](results/m1-pro-texstep.json) and [the preceding comparison](results/m1-pro-visibility.json), use `sh build.sh` for BOOM. Follow the dependency and checkout steps above, then run this block in the same shell after all paths exist. These additional builds go to new directories. The classic script calls Clang directly for doomgeneric, so the temporary copy below adds the explicit compiler argument; environment flags alone would not change it. The CMake programs use the same release options as before plus `-flto=thin` at compile and link time. Platform libraries are not rebuilt with these settings.
 
 ```sh
 mkdir "$tmp/equal"
@@ -100,7 +100,7 @@ for series in 1 2 3 4 5 6; do
 done
 ```
 
-Run without concurrent builds. Use `ninja -C BUILD_DIR -t commands TARGET` to verify `-flto=thin` on compilation and final linking. Each invocation rotates the six engines through all starting positions three times after warmup. Concatenate the first three `view_ns` arrays per input and engine before taking the median. On MAP03-350, report series 4–6 separately, then pool all six arrays for this input. Divide by one million to get milliseconds over the **entire** window. Repeat separately for `wall_ns`. The previous BOOM used exactly the same controls. For an isolated A/B test of BOOM, use 36 alternating pairs per input after one BA warmup. Verify count, health, movement, checksum and all remaining output after stripping the two elapsed values.
+Run without concurrent builds. Use `ninja -C BUILD_DIR -t commands TARGET` to verify `-flto=thin` on compilation and final linking. Each invocation rotates the six engines through all starting positions three times after warmup. Concatenate the first three `view_ns` arrays per input and engine before taking the median. On MAP03-350, report series 4–6 separately, then pool all six arrays for this input. Divide by one million to get milliseconds over the **entire** window. Repeat separately for `wall_ns`. The previous BOOM used exactly the same controls. For an isolated A/B test of BOOM, use 36 alternating pairs per input after one BA warmup. For the texture change repeat the A/B set once and report each set separately as well as the pooled times. Verify count, health, movement, checksum and all remaining output after stripping the two elapsed values.
 
 ### Historical mixed-flag builds
 

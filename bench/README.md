@@ -1,6 +1,44 @@
 # BOOM benchmarks
 
-## Native: actor visibility and incremental room updates
+## Native: guarded texture stepping
+
+BOOM had the lowest median in each of 15 series on an eight-core Apple M1 Pro, both for the process and for the interval between the first and last completed views. All six engines used ThinLTO. This comparison covers four inputs on three maps, not all games, platforms or ports.
+
+[Raw six-engine runs](results/m1-pro-texstep.json) · [Paired BOOM runs](results/texstep-pairs.json) · [Reproduction steps](six.md#all-six-with-thinlto)
+
+**Primary experiment.** Median milliseconds across 54 measurements per engine per input. The window excludes startup and first-frame work. Saved = 1 − BOOM / Chocolate Doom, using unrounded medians. Chocolate Doom was the closest competitor in every row.
+
+| Map | Commands | Intervals | BOOM | Chocolate Doom | doomgeneric | Woof | PrBoom+ | DSDA-Doom | Saved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E1M6 | 350 | 349 | 29.927 | 47.473 | 77.471 | 100.683 | 76.392 | 79.359 | 36.96% |
+| MAP03 | 350 | 349 | 22.392 | 23.654 | 52.355 | 41.079 | 37.127 | 38.000 | 5.33% |
+| MAP22 | 350 | 349 | 18.776 | 23.234 | 51.140 | 38.883 | 36.365 | 38.770 | 19.19% |
+| MAP03 | 700 | 699 | 44.752 | 52.182 | 109.207 | 91.832 | 83.931 | 84.594 | 14.24% |
+
+**Short MAP03 repeat.** The previous build lost its separate repeat here. This build led by 5.33% in the main experiment and 8.88% in the additional 54 rounds. Pooling all 108 observations per engine gives 21.677 ms vs 23.577 ms (8.06% less time, 100/108 wins). BOOM led in each of the six individual series, by 2.08–9.32%. The longer MAP03 run includes the shorter prefix.
+
+**Across all inputs.** BOOM won 198/216 windows in the primary experiment. Including the repeat, it won 249/270 windows and 266/270 process comparisons across 1,620 timed launches. These headless 320×200 runs include simulation and software rendering, not sound or presentation. BOOM timestamps follow HUD rendering and the worker joins. The other engines timestamp after `R_RenderPlayerView`. Identical input does not imply identical states: E1M6 ends at 64 HP in BOOM and 100 HP in the controls. This does not measure display FPS or programming-language speed.
+
+**Change.** Astra replaced per-pixel division on power-of-two wall heights with a 24-bit fractional step. Near integer boundaries and outside the supported numeric range, the renderer uses the previous floating-point expression. Empty portal spans no longer call the drawing functions. In two alternating A/B sets, BOOM beat its preceding build in 231/288 windows. Pooled median time fell by 1.62% on E1M6, 4.51% on short MAP03, 9.07% on MAP22 and 1.62% on long MAP03. E1M6 was 0.71% slower in the first set and 2.23% faster in the second. Absolute times varied with system load; no samples were removed.
+
+**Verification.** 110 Blood tests and 12 Python tests passed on a clean build. Both native rendering modes reproduced 1,400 different frame positions byte for byte. State and weapon traces, the separate 420-frame recording, PCM and save bytes matched. SDL smoke and replay tests exercised pool widths 1, 2, 3, 4, 5, 6, 8 and 12. The browser build started all 68 maps and matched the previous build on 350 steps each on four maps, including audio.
+
+## Browser: BOOM vs BLOOM with guarded texture stepping
+
+[Chrome 159 results and hashes](results/chrome-bloom-texstep.json) compare this **local** BOOM build with the [BLOOM](https://github.com/R44VC0RP/bloom/tree/18a62818bd911354dfeb159e6ab0f2c1d4730620) module on shareware DOOM 1.9 E1M1, skill index 2. This is separate from the native test and does not imply deployment.
+
+| 350 active tics | BOOM, ms | BLOOM, ms | BLOOM / BOOM |
+|---|---:|---:|---:|
+| still | 69.15 | 324.85 | 4.70× |
+| turn | 60.00 | 295.95 | 4.93× |
+| moveFire | 63.90 | 297.35 | 4.65× |
+| still + canvas | 124.95 | 330.35 | 2.64× |
+| turn + canvas | 116.65 | 302.10 | 2.59× |
+| moveFire + canvas | 120.10 | 301.95 | 2.51× |
+
+BOOM won all 72 pairs. Each row has a warmup and 12 alternating pairs from fresh instances. The canvas rows include pixel conversion and OffscreenCanvas transfer. Both engines generate audio, but BOOM uses 22.05 kHz mono and BLOOM 44.1 kHz stereo. No page loading, display sync or Web Audio playback is timed. The controls express the same intent, not the same trajectory. Both spent 15 bullets in moveFire; BOOM finished at 101 HP and BLOOM at 100 HP.
+
+## Historical: actor visibility and incremental room updates
 
 Astra measured six ThinLTO builds on an eight-core Apple M1 Pro. BOOM led on full process time in all four cases. For the interval between completed views, three cases favored BOOM by 7.82–36.55%. The shorter MAP03 run was a close call: the ranking changed on repetition.
 
@@ -23,9 +61,9 @@ All ports drew 320×200 views for the full input with sound and presentation off
 
 **Correctness checks.** Clean builds passed 106 Blood and 12 Python tests. Both native rendering modes reproduced 1,400 distinct frame positions byte for byte. Actor and weapon traces, save bytes, a separate 420-frame recording and PCM matched the previous BOOM. Native smoke and replay checks covered pool widths 1, 2, 3, 4, 5, 6, 8 and 12. The WebAssembly build started all 68 maps and matched the previous build on 350 steps each on four maps, including audio.
 
-## Browser: BOOM vs BLOOM
+## Historical: browser comparison before guarded texture stepping
 
-[Chrome timings and hashes](results/chrome-bloom.json) compare this local BOOM build with the [BLOOM](https://github.com/R44VC0RP/bloom/tree/18a62818bd911354dfeb159e6ab0f2c1d4730620) WebAssembly binary on one shareware DOOM 1.9 E1M1 map, skill index 2. This is separate from the native Freedoom experiment. It does not measure a deployed BOOM update.
+[Chrome timings and hashes](results/chrome-bloom.json) compare the earlier local BOOM build with the [BLOOM](https://github.com/R44VC0RP/bloom/tree/18a62818bd911354dfeb159e6ab0f2c1d4730620) WebAssembly binary on one shareware DOOM 1.9 E1M1 map, skill index 2. This is separate from the native Freedoom experiment. It does not measure a deployed BOOM update.
 
 | 350 active tics | BOOM, ms | BLOOM, ms | BLOOM / BOOM |
 |---|---:|---:|---:|

@@ -1,14 +1,33 @@
-# BOOM · DOOM на Blood
+# BOOM · DOOM in Blood
 
-Ручной перенос по исходникам [doomgeneric](https://github.com/ozkl/doomgeneric/tree/e257a09527062bfb986b6e5e0780839b6cbd5b71). Игровой код написан на **Blood 0.0.19**, без транслятора, C-ядра и встроенного эмулятора. SDL3 отвечает за окно, ввод, часы и звуковое устройство. Это **играбельная альфа**, а не полная замена оригиналу. Проект не связан с классическим портом Boom от TeamTNT и не реализует его расширения.
+**[Play in your browser](https://pank-su.github.io/boom/)** · [Watch 12 seconds of gameplay](media/boom.mp4) · [Read the benchmarks](bench/README.md)
 
-[![E1M1, Freedoom: Phase 1](media/preview.png)](media/boom.mp4)
+**Astra built this port**: the Blood engine, SDL3 and WebAssembly versions, browser controls, tests, benchmarks, gameplay capture and documentation. The starting point was the [doomgeneric source](https://github.com/ozkl/doomgeneric/tree/e257a09527062bfb986b6e5e0780839b6cbd5b71). The gameplay code was rewritten in Blood, without a source translator, embedded emulator or linked C engine.
 
-[Видео со звуком, 12 секунд](media/boom.mp4) · [Замеры после переноса физики](bench/motion.md) · [Методика и предыдущие версии](bench/README.md)
+[![A pistol shot during a recorded run on E1M1 in Freedoom: Phase 1](media/preview.png)](https://pank-su.github.io/boom/)
 
-## Запуск
+BOOM is a playable single-player alpha. It runs both Freedoom campaigns but does not yet reproduce every DOOM rule. It is unrelated to TeamTNT’s Boom and does not implement Boom extensions.
 
-Проверено на Apple Silicon, macOS 26.3. Понадобятся Xcode Command Line Tools, [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19), SDL3 и pkg-config. Добавь каталог с `blood` в PATH или укажи `BLOOD=/полный/путь/blood` перед командой сборки. Графический драйвер привязан к 64-битному ABI SDL3. Версия библиотеки из Homebrew может требовать более новую macOS, чем компилятор.
+## Play
+
+Select a campaign, map and skill, then press **Start game**. Each campaign downloads about 10 MB on first use. Your browser runs the simulation, software renderer and mixer locally. No account, plugin or commercial game data is required.
+
+| Action | Browser | Native |
+|---|---|---|
+| Move / run | WASD / Shift | WASD / Shift |
+| Turn | ← → or click the screen to capture the mouse | ← → or mouse |
+| Shoot | Space, Ctrl or left click | Ctrl or left click |
+| Use a door or switch | E | E or Space |
+| Choose a weapon | 1–9 | 1–9 |
+| Automap / zoom | Tab / − and = | Tab / − and = |
+| Pause / restart map | P or Esc / R | P or Esc / R |
+| Audio | Sound button | M toggles music |
+
+On touchscreens use the movement buttons, drag across the screen to turn, and tap **Fire** or **Use**. Pick up weapons before switching. The native menu uses the arrow keys and Enter. Native F6 replaces `boom-save.json` in the working directory. F9 loads it for the same map and IWAD. These version 7 JSON snapshots are not vanilla `.dsg` files. Use your own saves in a writable directory. The web player does not persist progress across reloads.
+
+## Build the native version
+
+Tested on Apple Silicon with macOS 26.3, Xcode Command Line Tools, [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19) and SDL3. Put `blood` on PATH or set `BLOOD` to its absolute path. The window driver expects the 64-bit SDL3 ABI. The Homebrew SDL3 library may require a newer macOS than the compiler’s deployment target.
 
 ```sh
 brew install sdl3 pkg-config
@@ -19,32 +38,37 @@ sh build.sh
 ./boom /path/to/freedoom2.wad MAP01
 ```
 
-Скачай [Freedoom 0.13.0](https://github.com/freedoom/freedoom/releases/tag/v0.13.0), распакуй и подставь путь к своему IWAD. Не нужны оба файла сразу. Без идентификатора карты выбирается E1M1 либо MAP01. IWAD в репозитории нет. Используй только доверенные классические IWAD: загрузчик не рассчитан на враждебные данные. Коммерческие IWAD не проверялись.
+Extract [Freedoom 0.13.0](https://github.com/freedoom/freedoom/releases/tag/v0.13.0) and substitute either IWAD path. With no map argument, BOOM chooses E1M1 or MAP01. Only use trusted classic IWADs. The loader is not designed for hostile input. Commercial IWADs are untested. No IWAD is tracked in Git.
 
-**Клавиши:** WASD — движение, мышь или ← → — поворот, Shift — бег, ЛКМ или Ctrl — огонь, E или пробел — действие. Цифры 1–9: кулак, пистолет, дробовик, пулемёт, ракетница, плазма, BFG, бензопила, двустволка. Кроме кулака и пистолета, оружие сначала нужно подобрать.
+## Build the web version
 
-Tab — карта, − и = — масштаб, M — выключить/включить музыку. P и Esc — меню и освобождение мыши, стрелки и Enter — выбор. Первый пункт продолжает игру, New Game и R перезапускают текущую карту. F6 записывает один слот `boom-save.json` в рабочую папку **с заменой**, F9 загружает его для того же IWAD и уровня. Это собственный формат, не `.dsg`. Используй рабочую папку с правом записи и только свои сохранения.
+Use Blood 0.0.19, a Clang build with the WebAssembly target, `wasm-ld`, Binaryen 132 (`wasm-opt`), Python 3 and Node.js. The [Pages workflow](.github/workflows/pages.yml) specifies tool versions and download checksums. On macOS use upstream LLVM for the web build, not Apple Clang. Set compiler overrides **only for the web command** so that SDL builds keep using the system compiler.
 
-## Что перенесено
+```sh
+curl -fL https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip -o freedoom-0.13.0.zip
+BLOOD_CC=/path/to/clang BLOOD_WASM_LD=/path/to/wasm-ld sh web/build.sh freedoom-0.13.0.zip
+python3 -m http.server 8080 --bind 127.0.0.1 --directory site
+```
 
-- `wad.blood`, `level.blood`: каталог и поиск с конца, классические записи карты, сектора по BSP, списки смежности и старт игрока. В основе `w_wad.c`, `doomdata.h`, `p_setup.c`, `r_main.c`.
-- `art.blood`, `render.blood`, `sprites.blood`: PNAMES, TEXTURE1/2, составные патчи, PLAYPAL, COLORMAP, освещение, стены, пол, потолок, небо, спрайты, оружие и HUD. В отличие от оригинального обхода BSP при выводе кадра, здесь лучи проходят через порталы с отсечением по вертикали. Экран 320×200 выводится с коррекцией до 4:3.
-- `grid.blood`, `blockmap.blood`: консервативная сетка для проверок геометрии. Для скольжения по стенам отдельно читается исходный BLOCKMAP, где важен порядок линий. При ошибке используется сетка из геометрии.
-- `motion.blood`, `move_player.blood`, `slide.blood`: импульсы и трение в формате 16.16, движение по ступенькам, падение, столкновения коробки игрока со стенами и объектами, три луча для скольжения, отдача при попадании.
-- `lighting.blood`: мигающий свет, быстрый и медленный стробоскоп, синхронные вспышки, плавное изменение яркости и мерцание огня. Обрабатываются эффекты, заданные секторами при загрузке, а не все переключатели освещения. В `play.blood` учитываются контакт с опасным полом, защитный костюм, особый выход сектора 11 и однократное обнаружение каждого секрета. В конце `timedemo` выводится `secrets`.
-- `play.blood`, `arsenal.blood`, `combat.blood`, `random.blood`: шаг 35 Гц, столкновения, урон и броня, оружие и боеприпасы, снаряды, взрывной урон и лучи BFG, рюкзак и временные эффекты.
-- `psprite.blood`: состояния оружия и вспышки из `info.h`, переходы в том же тике, подъём, опускание и смена оружия, первое и повторное нажатие, покачивание в 16.16. Боеприпасы расходуются на кадре выстрела, а не при нажатии кнопки. Игровое освещение от вспышки пока не применяется ко всему миру.
-- `thinker.blood`, `chase.blood`: индивидуальные таймеры ожидания, поиска, преследования и атаки, проверка REJECT, распространение звука через открытые порталы, реакции на шум и засады. Проверка видимости через сетку, выбор цели, атаки и движение части монстров пока упрощены.
-- `specials.blood`, `map.blood`: двери и ключи, лифты, движение пола, часть триггеров по пересечению линий, телепорты, обычные и секретные выходы, автомапа.
-- `music.blood`, `mix.blood`: чтение MIDI 0/1 и MUS, простой синтезатор до 32 голосов, 8 каналов эффектов DMX. На каждом тике микшер выдаёт 630 моносемплов с частотой 22 050 Гц. Драйвер не эмулирует OPL и не реализует тембры General MIDI.
-- `save.blood`, `actor_save.blood`: атомарное сохранение через `@derive(std.Json)`. Версия 7 сохраняет также состояние оружия и вспышки, очередь смены оружия, повторный огонь и фазу снарядов. До загрузки сверяются сложность, исходные типы, позиции, углы, порядок объектов и флаги засады с данными карты, в том числе для уже убитых противников и подобранных предметов. Это проверка согласованности, а не защита от редактирования прогресса. Старые версии не загружаются. Режим `savetest` требует пустого слота и не перезаписывает существующее сохранение.
-- `main.blood`, `key.blood`, `sdl.blood`, `demo.blood`: SDL3 через `extern service`, физические клавиши, меню, чтение коротких команд Doom 1.9. Границы внешних эффектов обозначены через `needs` и `provide`, ресурсы окна освобождаются через `defer`. Владение буферами остаётся у Blood, данные передаются срезами. Отсутствие команды обозначает `Option<Command>`.
+Open [localhost:8080](http://localhost:8080/). Use HTTPS for remote hosting. The game needs WebAssembly SIMD, Web Crypto and gzip decompression. The build verifies the original archive and both IWADs, packages the data with its license and credits, and tests the compiled module in Node. It starts all 68 maps and exercises movement, audio and restart in each campaign. Starting a map does not prove that it can be finished.
 
-## Чего не хватает до полного порта
+The [browser driver](web/browser.blood.in) replaces SDL in a temporary Blood package. It runs the same `step`, `draw` and `sound_frame` functions as the native build. Binaryen Asyncify suspends the loop at one `extern service` call per frame. The [host](web/engine.mjs) returns input and borrows pixel and audio buffers until the next tic. JavaScript handles Canvas, Web Audio and the device controls.
 
-Полная синхронизация демо ещё не достигнута. При одинаковых командах расходятся состояние генератора случайных чисел, время атак монстров, смена оружия и траектория игрока. Кадры после гибели не считаются прохождением. Неполны анимации, механика боссов, часть движущихся секторов, ловушки и маскированные стены. Нет полной системы эпизодов и сложности, межуровневой статистики, сетевой игры, поддержки PWAD и расширенных форматов карт. Прохождение всех карт не подтверждено.
+## Engine notes
 
-## Сравнение симуляции по тикам
+- **Maps and art.** `wad.blood` looks up lumps from the end of the directory. `level.blood` loads the classic map, BSP, sectors and actors. `art.blood` reserves texture IDs in directory order but assembles only the composites a level uses. This keeps snapshot IDs stable. The renderer follows rays through vertically clipped portals rather than drawing the original BSP traversal. It renders 320×200 pixels for a 4:3 display.
+- **Movement.** `motion.blood`, `move_player.blood` and `slide.blood` handle 16.16 momentum, friction, falls, steps and three-ray wall sliding. The original BLOCKMAP preserves line order for sliding. A conservative 128-unit grid provides spatial queries and a fallback.
+- **Gameplay.** A tic is 1/35 second. Sector effects include lights, damaging floors, secrets, locked doors, lifts, teleports and some walk triggers. `thinker.blood` and `chase.blood` handle individual timers, REJECT, sound propagation, pursuit and attacks. Weapons have separate animation and flash states. Ammo is charged on the firing action, not the initial keypress.
+- **Audio.** The mixer produces 630 mono samples per tic at 22,050 Hz. It mixes eight DMX effects channels with a 32-voice synthesizer for MUS and MIDI 0/1. This is not an OPL emulator or a General MIDI sound bank.
+- **Blood.** `needs` and `provide` mark platform effects. `defer` releases SDL handles. Owned vectors hold game state, borrowed slices cross the platform boundary and `Option<Command>` signals the end of a demo. `@derive(std.Json)` drives snapshot serialization. Restoration validates the original actor slots, including removed actors, before changing live state.
+
+### Compatibility limits
+
+Full demos diverge in random draws, attacks, weapon selection and movement. Aiming, spread, damage, projectiles, sight checks, monster behavior, boss actions, animations, masked walls, moving sectors, traps, flash lighting and some skill rules are incomplete. The port lacks full episode menus, intermission statistics, multiplayer, PWAD support and extended map formats. Frames after death are not evidence of active simulation.
+
+## Compare against doomgeneric
+
+Use Python 3.9+ and the pinned doomgeneric revision above. The oracle build directory must be new and outside the source tree. The instrumented C engine is separate from BOOM and is never used for timing.
 
 ```sh
 python3 bench/oracle.py /path/to/doomgeneric/doomgeneric /path/to/new-oracle-build
@@ -56,27 +80,26 @@ done
 python3 bench/parity.py ./boom /path/to/new-oracle-build/oracle /path/to/freedoom1.wad /path/to/freedoom2.wad
 ```
 
-`starts.py` сравнивает два независимых процесса до первого тика, сразу после `P_SpawnSpecials`. В обоих IWAD Freedoom 0.13.0 проверяются 68 карт на каждом из пяти уровней сложности. В отчёте — первые различия для каждого поля. Проверка не пройдена при пропуске карты, пропуске строки, разном порядке или несовпадении хотя бы одного значения. Имена IWAD и версия исходников важны для воспроизводимости.
+- `starts.py` checks ordered actor and sector records, counts and the random index immediately after `P_SpawnSpecials`. `--idle` advances both engines by one zero-input tic. The matrix covers 68 maps, five skills and both checkpoints. Neither checkpoint establishes later synchronization.
+- `weapons.py` runs tap, hold and switch tests for all nine weapons on MAP03 without monsters. Temporary copies place seven pickups near the spawn. The original file is untouched. All 15 tracked weapon fields matched over 27 scenarios of 185 tics each. This does not test hits, damage, enemy behavior, pixels or sound.
+- `parity.py` runs both DEMO1 recordings with and without monsters. `first_differences` lists the zero-based tic, reference value and port value. `null` means that field matched throughout. `motion_prefix` covers position, momentum, angle and floor height. A completed comparison is not necessarily a match. Only single-player 1.9 short-tic recordings without fast or respawn are supported.
 
-- Для объектов проверяются тип, три координаты, угол, высоты пола и потолка, индекс поиска игрока, таймер состояния, задержка реакции, флаг засады и здоровье. Для секторов — номер, высоты, свет и специальное действие. Отдельно проверяются генератор случайных чисел и счётчики уровня.
-- Перенос `P_SpawnMobj` и `P_SpawnMapThing` находится в `spawn.blood` и `level.blood`. Порядок обхода THINGS определяет начальную последовательность случайных чисел. В `R_PointOnSide` важна проверка знаков до умножения, особенно для объектов точно на начале диагональной секущей.
-- С `--idle` оба движка дополнительно обрабатывают один тик с нулевой командой. Этот режим требует пересборки контрольного движка. Успех на старте и после первого тика не доказывает совпадение остальных полей, последующих состояний, изображения, звука или прохождения. Замеры до смены инициализации нельзя переносить на новую версию. Если игрок погиб до конца интервала, `bench/run.py` отклонит такой замер.
-
-Нужны Python 3.9+, исходники указанной ревизии и новая папка вне исходников. Временный контрольный движок пишет состояние после `P_Ticker`, не входит в игру и не участвует в замерах скорости. Проверяются DEMO1 из обеих фаз Freedoom 0.13.0 и варианты с единственным изменением заголовка — флагом `nomonsters`. В `first_differences` записаны номер тика с нуля, значение эталона и значение порта. `null` означает совпадение поля по всей записи. `motion_prefix` учитывает координаты, импульс, угол и высоту пола, но не здоровье, оружие или случайные числа. Успешный запуск сравнения не означает совпадение. Режим `trace` поддерживает короткие одиночные записи 1.9 без fast и respawn; сложность влияет на состав объектов, задержку реакции и количество боеприпасов при подборе, но не все правила сложности реализованы. Попадания, разброс, урон и траектории снарядов пока приближённые. На этой версии прежний замер на 700 командах E1M6 недействителен: игрок погибает до конца отрезка.
-
-`weapons.py` запускает 27 сценариев на MAP03 без монстров: короткое нажатие, удержание и смена во время атаки для каждого из девяти видов оружия. Временная копия Freedoom 0.13.0 для семи видов содержит оружие вместо одного бонуса у точки старта. Кулак и пистолет доступны сразу. В исходный файл ничего не записывается. На каждом из 185 тиков сравниваются текущее и запрошенное оружие, номера и таймеры состояний, координаты оружия, вспышка, добавочный свет, счётчик повторного огня, флаг нажатия и четыре вида боеприпасов. Проверка не сравнивает урон, попадания, поведение монстров, изображение и звук. Нужно заново собрать эталон с выводом `WEAP`.
-
-## Проверка и запись
+## Verify and record
 
 ```sh
+python3 -B -m unittest discover -s bench -p 'test_*.py'
 sh smoke.sh /path/to/freedoom1.wad
 python3 bench/check_maps.py ./boom /path/to/freedoom1.wad /path/to/freedoom2.wad
 ./boom /path/to/freedoom1.wad E1M1 bench
 python3 record.py ./boom /path/to/freedoom1.wad media/boom.mp4
 ```
 
-`build.sh` запускает тесты, проверку типов, линтер и release-сборку. `smoke.sh` проверяет 35 кадров и открытие звукового потока на виртуальных устройствах SDL, а не физический вывод. `check_maps.py` проверяет размер и содержимое первого кадра: на тестовой паре IWAD получено 36 и 32 разных кадра. Это не тест прохождения. Видео вверху страницы записано на E1M1 из дерева игры `2eb660c0e01cce21152f1bb7195f87e225a66f0e` с новой анимацией оружия. [Замеры этой версии на 350 командах](bench/README.md). При перезаписи сценарий ввода на E1M1 обрабатывается текущей версией игрового цикла и рендерера. Python и FFmpeg упаковывают кадры и готовый поток PCM из игрового микшера Blood. Они не требуются для игры. Выходной MP4 перезаписывается.
+`build.sh` runs tests, type checking, lint and the release build. `smoke.sh` checks 35 frames and an audio stream on SDL dummy devices. `check_maps.py` checks the first frame of each map. Run `savetest` in an empty directory; it refuses to replace an existing save.
 
-## Лицензия
+The [E1M1 video](media/boom.mp4) comes from game tree `2eb660c0e01cce21152f1bb7195f87e225a66f0e`. The texture optimization preserved all 420 frames and the PCM stream byte for byte. `record.py` uses FFmpeg to package a new run and overwrites the output video. Neither Python nor FFmpeg is required for native play.
 
-Код: GPL-2.0-or-later, см. [LICENSE](LICENSE). Основан на исходниках DOOM (© 1993–1996 id Software, Inc.), Chocolate Doom (© 2005–2014 Simon Howard) и doomgeneric (ozkl и участники). Изменения: ручная переработка на Blood, собственный рендерер, симуляция, SDL3 и инструменты проверки. Графика и звуки в демонстрации: [Freedoom](https://freedoom.github.io/) — [условия распространения](media/FREEDOOM-COPYING.txt), [авторы](media/FREEDOOM-CREDITS.txt), [музыка](media/FREEDOOM-MUSIC.txt).
+## Credits and license
+
+BOOM code: [GPL-2.0-or-later](LICENSE). Based on DOOM © 1993–1996 id Software, Inc., Chocolate Doom © 2005–2014 Simon Howard, and doomgeneric by ozkl and contributors. Astra’s work covers this port and its tooling, not the original engine or game data.
+
+Levels, graphics, sound and music in the web build and recording: [Freedoom](https://freedoom.github.io/) · [license](media/FREEDOOM-COPYING.txt) · [contributors](media/FREEDOOM-CREDITS.txt) · [music credits](media/FREEDOOM-MUSIC.txt).

@@ -1,60 +1,43 @@
-# Сравнение на Freedoom: Phase 1, E1M6
+# BOOM benchmarks
 
-## Оружие и вспышки: 350 команд
+Astra measured native release builds on an Apple M1 Pro running macOS 26.3, Blood 0.0.19 `--release --opt 3` and Freedoom 0.13.0. Lower wall time is better. These are separate processes, including IWAD loading, startup and shutdown. **They do not measure display FPS, browser speed or the speed of a language.**
 
-Дерево исходников игры `2eb660c0e01cce21152f1bb7195f87e225a66f0e`, Apple M1 Pro, macOS 26.3, Blood 0.0.19 `--release --opt 3`. Время процесса, включая старт и выход: один прогрев, затем по девять запусков с чередованием движков. Воспроизведение без вывода на экран, звука и начального перехода. [Измерения, SHA-256 входа и бинарников](m1-pro-psprite.json).
+## On-demand textures
 
-| Движок | Медиана, мс | Команд/с |
+Previously BOOM assembled every composite texture at startup. The new loader reserves the same image IDs and defers patch composition until a level requests a texture. No change was made to the tic loop. The comparison uses `e50b190` as the baseline and Git tree `79544da80c62e5bc41a5c3b55db1d1c8a730acec` as the candidate.
+
+| Workload | Before | After | Time saved | Faster pairs |
+|---|---:|---:|---:|---:|
+| E1M1, 420 scripted frames | 128.569 ms | 108.253 ms | 15.80% | 12/12 |
+| E1M6, 350 demo commands | 162.733 ms | 143.469 ms | 11.84% | 12/12 |
+
+[Raw pairs and SHA-256 digests](texture-pairs.json). Each executable warmed up once. The measurement order alternated for 12 pairs. BOOM finished E1M1 at 52 HP and E1M6 at 64 HP. The savings include loading time, so do not extrapolate these percentages to sustained frame rates.
+
+The benchmark checks final state and a sampled checksum. Separate byte comparisons found no change to 420 raw E1M1 frames, the PCM stream, the first frames of all 68 maps or the four DEMO1 state traces with and without monsters. These checks compare two BOOM builds, not BOOM against the original renderer.
+
+```sh
+python3 bench/render-pairs.py /path/to/before /path/to/after /path/to/freedoom1.wad --commands 350
+```
+
+## Same input across three engines
+
+The first 350 commands of Phase 1 DEMO1 on E1M6, one warmup, nine timed runs per engine, rotating order. Median wall times from the [independent three-engine run](m1-pro-textures.json) differ slightly from the paired measurements above.
+
+| Engine | Median | Commands/s |
 |---|---:|---:|
-| BOOM | 160,665 | 2 178,5 |
-| doomgeneric | 95,049 | 3 682,3 |
-| Chocolate Doom | 70,595 | 4 957,8 |
+| BOOM | 144.125 ms | 2,428.4 |
+| doomgeneric | 96.314 ms | 3,633.9 |
+| Chocolate Doom | 72.703 ms | 4,814.1 |
 
-На этом отрезке BOOM выполнил 350 команд и закончил с 64 HP. Ему понадобилось в 1,69 раза больше времени, чем doomgeneric, и в 2,28 раза больше, чем Chocolate Doom. Ввод одинаковый, состояние игры разное: это не экранный FPS и не сравнение языков. Окно вдвое короче, чем в старых замерах: на 700 командах новая сборка обрабатывает лишь 490 тиков до гибели. Запуск с `--commands 700` отклоняет этот результат. Напрямую сопоставлять времена с прежними окнами нельзя.
+All three receive the same input but produce different game states and images. BOOM still takes longer than both C implementations. The run deliberately stops before the player dies. In the 700-command test BOOM simulates only 490 tics, so that result is rejected.
 
-Проверки этой сборки отдельно от замера:
+`run.py` checks the Phase 1 IWAD hash, preserves the demo header and appends the end marker. It uses `perf_counter_ns`, not the internal tic timer. Audio, screen presentation and the initial timed wipe are off. Software rendering remains enabled. Chocolate Doom uses `-noblit`; doomgeneric converts the framebuffer but has an empty `DG_DrawFrame`.
 
-- [Состояния оружия](psprite-weapons.json): девять видов оружия на временных копиях MAP03 без монстров, по три сценария и 185 тиков. Совпали все 15 полей на 4 995 тиках. Это не проверка урона или картинки.
-- [Полные DEMO1](psprite-parity.json): на E1M6 положение, импульс, угол и пол совпали на первых 207 тиках, на MAP03 — на 407. Первое отличие генератора случайных чисел возникает раньше, на тиках 43 и 338 соответственно (нумерация с нуля). Оба повтора расходятся с оригиналом.
+The C references must report the expected number of gametics and exit with 0 or 255. Their health is not checked. BOOM must process every command, move, finish alive, and repeat its sampled checksum, movement count and final HP. Passing this check does not imply synchronized play.
 
-Ниже — исторические результаты, полученные на других версиях логики.
+### Reproduce
 
-## Версия с оружием, BSP и микшером
-
-Второй замер после добавления снарядов и механики секторов, тем же сценарием из 700 команд. Медианы по девяти запускам: BOOM — **272,445 мс**, doomgeneric — **166,805 мс**, Chocolate Doom — **107,895 мс**. [Сырые данные](m1-pro-arsenal.json). Контрольная сумма изменилась вместе с логикой, поэтому эффект оптимизаций измерялся отдельно до изменения механики. Звук в timedemo не синтезируется.
-
-## Первая альфа (7be435a)
-
-Apple M1 Pro, macOS 26.3, Blood 0.0.19 `--release --opt 3`, Apple Clang 17, SDL3 3.4.14, SDL2-compat 2.32.70 для Chocolate Doom. Время меньше — лучше. [Сырые данные](m1-pro.json).
-
-| Движок | Медиана, мс | Команд/с |
-|---|---:|---:|
-| BOOM (Blood) | 394,675 | 1 773,6 |
-| doomgeneric (C, Clang -O3) | 163,723 | 4 275,5 |
-| Chocolate Doom 3.1.1 (C, Release) | 106,314 | 6 584,3 |
-
-На этом сценарии BOOM потратил примерно в 2,41 и 3,71 раза больше времени соответственно. **Это не сравнение быстродействия языков и не FPS на экране.** Три разных движка получают один поток ввода, но рисуют не идентичные сцены. У BOOM иная физика, рендер и обработка монстров. Загрузка ресурсов тоже различается.
-
-## Что именно измерено
-
-- `run.py` проверяет SHA-256 `freedoom1.wad` версии 0.13.0 и берёт начало `DEMO1` с исходным заголовком и новым маркером конца. По умолчанию это 350 команд; для старых сборок доступно `--commands 700`. Окно с живым игроком не подтверждает синхронизацию симуляций.
-- В каждом отдельном процессе загружается тот же IWAD. Время процесса от запуска до завершения измерено `perf_counter_ns`, включая загрузку и выход. Один прогрев и девять измерений на движок, порядок циклически сдвигается. Окно и звук отключены; программная отрисовка остаётся. У обоих C-эталонов отключено ожидание начальной анимации смены экрана в `d_main.c`, иначе фиксированная задержка маскирует остальную работу. В Chocolate Doom `-noblit` отключает вывод, но не рисование сцены. У doomgeneric `DG_DrawFrame` пустой, преобразование буфера остаётся.
-- Оба C-движка завершают `-timedemo` сообщением `timed N gametics` и могут вернуть 255. Проверяются код возврата и число тиков, но не здоровье игроков в C-движках. Для BOOM проверяются также движение, здоровье и повторяемость выборочной контрольной суммы кадра между запусками. Наносекунды из внутреннего таймера игры не смешиваются с внешним временем процесса.
-
-## Оптимизация без изменения игрового состояния
-
-Сравнение с `7be435a` на том же Mac до внесения изменений в механику: 1 прогрев и 12 пар запусков с чередованием порядка. Метрика — медиана времени процесса в миллисекундах, без записи кадров. [Все измерения](optimization.json).
-
-| Сценарий | 7be435a | Индекс и отсечение | Снижение времени |
-|---|---:|---:|---:|
-| `E1M1 bench`, 420 кадров | 166,140 | 135,842 | 18,2% |
-| `E1M6 timedemo clip.lmp`, 700 команд | 398,570 | 268,688 | 32,6% |
-
-Здесь сравниваются две версии **одной** игры. Индекс для столкновений и лучей строится из границ линий по клеткам 128×128; длинные диагонали могут попасть и в лишние клетки. Рендерер строит на кадр только для видимых секторов наборы кандидатов для 16 полос по 20 столбцов, не меняя порядка пересечений. Обычные 64×64 текстуры используют целочисленную маску, а тонирование не запускается без события. Проверены побайтово все 420 кадров E1M1 и первые кадры на 68 картах двух IWAD; отличий не обнаружено. Эта проверка касается только изменений производительности, не любых последующих изменений правил игры.
-
-## Повторить
-
-Сначала собери BOOM. Затем из корня репозитория в отдельной временной папке собери **только эталоны**. `bench/null.c` — минимальный системный адаптер эталонного doomgeneric, к BOOM он не линкуется. Скрипт работает с копиями исходников. Используй проверенные версии, не передавай произвольные чужие деревья сборки.
+Build BOOM first. From the repository root, build the reference programs in a fresh directory. `references.py` modifies copies of the pinned sources. `null.c` is a platform adapter for the reference build only. Do not run untrusted build trees.
 
 ```sh
 brew install cmake ninja sdl2-compat
@@ -66,3 +49,13 @@ git -C "$tmp/choc" checkout --detach 410d96855b5df5410ff591a90efeafa889119224
 python3 bench/references.py "$tmp/dg/doomgeneric" "$tmp/choc" "$tmp/build"
 python3 bench/run.py /path/to/freedoom1.wad ./boom "$tmp/build/dg-nowipe" "$tmp/build/choc-build/src/chocolate-doom"
 ```
+
+## Historical runs
+
+These runs used different gameplay code. Only compare timings across builds when the input window and the underlying simulation agree.
+
+- **Weapon overlays, 350 commands.** [Measurements](m1-pro-psprite.json) for game tree `2eb660c0e01cce21152f1bb7195f87e225a66f0e`: BOOM 160.665 ms, doomgeneric 95.049 ms, Chocolate Doom 70.595 ms. [Weapon tests](psprite-weapons.json) matched all 15 tracked fields over 4,995 tics. [Full demo traces](psprite-parity.json) show matching movement for the first 207 tics on E1M6 and 407 on MAP03. The first random-index differences occur earlier, at zero-based tics 43 and 338.
+- **Fixed-point movement, 700 commands.** [Engine and renderer results](motion.md).
+- **Arsenal, BSP and mixer, 700 commands.** [Samples](m1-pro-arsenal.json): BOOM 272.445 ms, doomgeneric 166.805 ms, Chocolate Doom 107.895 ms. The mixer is not run in timedemo mode.
+- **First alpha, 700 commands.** [Samples](m1-pro.json) for `7be435a`: BOOM 394.675 ms, doomgeneric 163.723 ms and Chocolate Doom 3.1.1 106.314 ms. This setup used Apple Clang 17, SDL3 3.4.14 and SDL2-compat 2.32.70.
+- **First spatial indexing pass.** [Paired samples](optimization.json) against `7be435a`: E1M1 fell from 166.140 to 135.842 ms (18.2%); E1M6 fell from 398.570 to 268.688 ms (32.6%). The 128-unit grid, projection bins, 64×64 addressing and conditional tinting preserved 420 E1M1 frames and 68 initial map frames. This does not cover subsequent gameplay changes.

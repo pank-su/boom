@@ -1,8 +1,27 @@
 # BOOM benchmarks
 
-Astra measured native release builds on an Apple M1 Pro running macOS 26.3, Blood 0.0.19 `--release --opt 3` and Freedoom 0.13.0. Lower wall time is better. These are separate processes, including IWAD loading, startup and shutdown. **They do not measure display FPS, browser speed or the speed of a language.**
+## Between the first and last rendered views
 
-## Six engines, three maps, two rendering paths
+Astra measured native release builds on an eight-core Apple M1 Pro, macOS 26.3 arm64, Blood 0.0.19 `--release --opt 3` and Freedoom 0.13.0. BOOM finished each view before the next game tic. The window starts **after** the first view and ends after the last. This removes startup and teardown while keeping the intervening simulation and software rendering. It is not a GPU, browser, display FPS or latency test.
+
+**Median milliseconds per window** (lower is better). The last column counts rounds in which BOOM finished the window faster than all five controls. [Raw samples, counts, hashes and paired comparisons](results/m1-pro-window.json) · [Build and run](six.md#measurements).
+
+| Map | Commands | Intervals | Rounds | BOOM | Chocolate Doom | doomgeneric | Woof | PrBoom+ | DSDA-Doom | Wins |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E1M6 | 350 | 349 | 18 | 32.560 | 51.041 | 86.329 | 102.012 | 77.444 | 81.356 | 18 |
+| MAP03 | 350 | 349 | 54 | 25.446 | 25.445 | 58.767 | 42.665 | 37.725 | 40.149 | 26 |
+| MAP22 | 350 | 349 | 18 | 21.791 | 24.836 | 57.506 | 40.187 | 37.310 | 40.672 | 16 |
+| MAP03 | 700 | 699 | 18 | 53.877 | 56.234 | 123.349 | 95.681 | 85.763 | 90.743 | 17 |
+
+BOOM led three windows. MAP03 at 350 commands was too close to call: the first series differed by about a microsecond. Two additional series reversed the order once. Across all 54 rounds, Chocolate Doom had a slightly lower median (25.445000 vs 25.446417 ms); BOOM won 26 rounds. The longer MAP03 run includes the shorter prefix. With loading and shutdown included, BOOM had the lowest median on all four inputs and won 107 of 108 rounds. The 648 process launches exclude warmups. Do not treat the extra MAP03 runs as independent maps.
+
+BOOM samples after `draw_live` returns, including its HUD and worker joins. The five instrumented controls sample just after `R_RenderPlayerView`; later HUD or border work falls inside the following interval. These are comparable view-to-view windows, not identical rendering operations. All programs counted one 320×200 view per command, with the same input but different game states. For example, BOOM finished E1M6 with 64 HP and Chocolate Doom with 100 HP. All other limitations in the historical protocol below still apply.
+
+**Change from the previous build.** The renderer borrows writable pixel and depth slices, reuses distance and shade calculations for floors and ceilings at the camera sector's heights, skips projections that cannot narrow a portal, and merges finished bands first. Idle enemies still at their spawn coordinates reuse the original map sector. A separate alternating comparison against the same BOOM baseline with only the timer patch showed 6.72–10.52% less whole-process time across eight workloads (96 of 96 pairs faster). The four immediate windows took 8.47–11.28% less time. This is a comparison against earlier BOOM, not against other ports.
+
+The native candidate passed 96 Blood and 12 Python tests. Separate dump builds matched the previous BOOM at all 1,400 distinct frame positions in both immediate and queued modes, with matching movement and weapon traces. The 420-frame recording and PCM stream matched too. Browser checks matched 68 starts and 350-frame sequences on four of those maps. The benchmark code tree was `eb17f7cd605cd2df59fcc45c3d325a54df25474f`; the report was added afterwards.
+
+## Historical: six engines, three maps, two rendering paths
 
 BOOM had the lowest median process time in all eight rows. It finished first in 140 of 144 rounds. Each round launched all six programs separately. Each row includes 18 measured rounds after a warmup, with the starting order rotated three times through the field. The `immediate` rows draw the current frame to completion before accepting the next command. The `timedemo` rows let BOOM render snapshots in batches. The controls are the same in both sets.
 

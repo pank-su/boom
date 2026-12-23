@@ -74,7 +74,7 @@ for fixture in E1M6:350 MAP03:350 MAP22:350 MAP03:700; do
   if [ "$map" = E1M6 ]; then wad=$WAD1; else wad=$WAD2; fi
   for mode in immediate timedemo; do
     flag=
-    if [ "$mode" = immediate ]; then flag=--immediate; fi
+    if [ "$mode" = immediate ]; then flag="--immediate --frame-window"; fi
     python3 -B bench/run.py --checked-classic --level "$map" --commands "$length" $flag \
       "$wad" ./boom "$tmp/checked/dg-nowipe" "$tmp/checked/choc-build/src/chocolate-doom" \
       --woof "$tmp/woof-ref/build/src/woof" --dsda "$tmp/ds-ref/build/dsda-doom" \
@@ -85,3 +85,11 @@ printf 'Raw samples: %s/measurements\n' "$tmp"
 ```
 
 Use the median of each engine's `wall_ns` array divided by one million. The denominator for the percentage saved is the median of the fastest other build. `boom_loop_ns` and internal 35 Hz timers are **not** used to rank engines. There is no input-equivalence claim between different maps or lengths. For an independent before/after comparison, run the two BOOM binaries on the same extracted `take_clip` fixture in both orders, alternating 12 pairs after one warmup. Reject any discrepancy in the complete output except `ns`.
+
+### View-to-view timing
+
+Rebuild all reference executables using this revision, including `bench/frame_window.h`. Use the immediate rows above. `--frame-window` requires both `--immediate` and `--checked-classic`; it rejects missing, duplicate or invalid timing records. Each run produces a single `FRAME_WINDOW N N-1 elapsed_ns` line with positive elapsed time. The reference clock is macOS `CLOCK_MONOTONIC`, and BOOM uses `std.perf.now_ns()`. Divide the median `view_ns` by one million for milliseconds per window, not per frame. Exclude the `timedemo` rows from this metric: batch completion is not the same as completing a frame before the next command.
+
+For the published close-call check, run the MAP03 350-command immediate invocation two additional times, preserving each JSON separately. Concatenate each program’s three raw `view_ns` arrays before computing its median. Repeat for `wall_ns`. Do not take the median of the three medians or select the fastest series. The [report](results/m1-pro-window.json) includes the six series (four initial plus two repeats).
+
+The paired baseline uses the previous BOOM sources with only the new `src/native/demo.blood` timing instrumentation. Build both in clean directories with the same options. Compare output excluding elapsed `ns` and the timing value on `FRAME_WINDOW`, not frame or interval counts. Use the same one warmup and 12 alternating pairs described above.

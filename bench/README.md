@@ -23,7 +23,32 @@ BOOM had the lowest median in each of 15 series on an eight-core Apple M1 Pro, b
 
 **Verification.** 110 Blood tests and 12 Python tests passed on a clean build. Both native rendering modes reproduced 1,400 different frame positions byte for byte. State and weapon traces, the separate 420-frame recording, PCM and save bytes matched. SDL smoke and replay tests exercised pool widths 1, 2, 3, 4, 5, 6, 8 and 12. The browser build started all 68 maps and matched the previous build on 350 steps each on four maps, including audio.
 
-## Browser: BOOM vs BLOOM with guarded texture stepping
+## Browser: Canvas transfer on the published WASM module
+
+The new JavaScript host writes one 32-bit RGBA word per pixel instead of assigning four bytes. It retains a byte-at-a-time path for unaligned buffers and non-little-endian hosts. Both BOOM hosts ran the **same** WebAssembly module from [Pages run 51349552686](https://github.com/pank-su/boom/actions/runs/51349552686). “Previous” here means the host from commit `5ab7ab9`, not a claim about the current deployment.
+
+[Raw samples, checksums and method](results/chrome-packed.json) · Apple M1 Pro, headless Chrome 159. Median milliseconds for 350 live tics, including rendering and Canvas transfer, not loading, display sync or Web Audio playback.
+
+| Freedoom 0.13.0 | Previous | Packed | Time saved |
+|---|---:|---:|---:|
+| E1M1 | 126.40 | 96.30 | 23.81% |
+| E1M6 | 147.30 | 117.30 | 20.37% |
+| MAP03 | 137.65 | 107.60 | 21.83% |
+| MAP22 | 120.85 | 91.00 | 24.70% |
+
+The packed path was faster in all 48 alternating pairs on a regular 2D canvas. An independent comparison covered every 24-bit RGB color and 1,400 rendered frames, including automap, with no byte differences.
+
+On shareware DOOM 1.9 E1M1, a separate three-way experiment used OffscreenCanvas and cycled through all six program orders. These are elapsed times, not display FPS.
+
+| Scenario | Previous | Packed | BLOOM | BLOOM / packed |
+|---|---:|---:|---:|---:|
+| still | 125.25 | 94.55 | 328.80 | 3.48× |
+| turn | 118.10 | 87.35 | 301.35 | 3.45× |
+| moveFire | 122.80 | 91.85 | 301.85 | 3.29× |
+
+The packed host beat both alternatives in 54/54 rounds. BOOM generates 22.05 kHz mono samples, [BLOOM](https://github.com/R44VC0RP/bloom/tree/18a62818bd911354dfeb159e6ab0f2c1d4730620) generates 44.1 kHz stereo. The games followed similar controls but different trajectories. The comparison with the previous BOOM host isolates the effect of this change.
+
+## Historical: BOOM vs BLOOM with guarded texture stepping
 
 [Chrome 159 results and hashes](results/chrome-bloom-texstep.json) compare this **local** BOOM build with the [BLOOM](https://github.com/R44VC0RP/bloom/tree/18a62818bd911354dfeb159e6ab0f2c1d4730620) module on shareware DOOM 1.9 E1M1, skill index 2. This is separate from the native test and does not imply deployment.
 

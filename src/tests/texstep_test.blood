@@ -1,0 +1,68 @@
+namespace doomport
+
+test "wall stepping agrees with direct projection on texel boundaries and between them" {
+    for t in [0.00001f64,0.125,7.625,30.123,51.25,88.0,176.0,352.0,703.0,77777.25,99999.0] {
+        for start in [-100000.0f64,-63.5,-1.00000000001,-0.00000000001,0.0,0.5,50.2,99999.0] {
+            for lo in [0u64,5,39,83,84,165] {
+                let s=wall_steps(start,t,lo)
+                for i in lo..168u64 {
+                    let v=start+(i.to_f64()-83.5)*t/176.0
+                    assert sample_row(s,start,t,i)==v.floor().to_i64()
+                    s.pos+=s.step
+                }
+            }
+        }
+    }
+}
+
+test "a fixed step cannot change the side of a nearly integral texel" {
+    for i in 0..168u64 {
+        for delta in [-0.0000000001f64,0.0,0.0000000001] {
+            let t=119.45465
+            let d=(i.to_f64()-83.5)*t/176.0
+            let origin=27.0-d+delta
+            let s=wall_steps(origin,t,0)
+            s.pos+=i.to_i64()*s.step
+            assert sample_row(s,origin,t,i)==(origin+d).floor().to_i64()
+        }
+    }
+}
+
+
+test "extreme wall origins preserve the direct projection fallback" {
+    let t=889.731
+    for origin in [-1200000000000.0f64, -1000001.0,1000001.0,1200000000000.0] {
+        let s=wall_steps(origin,t,0)
+        for i in 0..168u64 {
+            assert sample_row(s,origin,t,i)==(origin+(i.to_f64()-83.5)*t/176.0).floor().to_i64()
+            s.pos+=s.step
+        }
+    }
+}
+
+
+test "guarded texture stepping preserves clipped color depth and neighbouring pixels" {
+    let img=blank(11,128)
+    let table=Vec.filled<u32>(8192,0)
+    for i in 0..8192u64 { table[i]=(i*173+1).to_u32() }
+    for i in 0..img.data.len() { img.data[i]=(i%257).to_u16() }
+    let f=viewport_pixels(14,32)
+    let ray=Ray { x:0.0,y:0.0,vx:1.0,vy:0.0,eye:43.125,col:31,sky_x:0.0 }
+    for t in [0.00002f64,9.25,44.0,352.0,513.006,99999.0] {
+        for lo in [0u64,1,55,83,84,163] {
+            for k in [0u64,4352,7936] {
+                let pixels=f.color.slice_mut(0,5376)
+                let depths=f.depth.slice_mut(0,5376)
+                let anchor=ray.eye-64.0-(lo.to_f64()-83.5)*t/176.0
+                wall_pow2(mut pixels,mut depths,32,img,table,ray,lo,168,10,anchor,t,k)
+                for i in lo..168u64 {
+                    let y=wrap(anchor-ray.eye+(i.to_f64()-83.5)*t/176.0,128)
+                    let index=img.data[y*11+10].to_u64()&255
+                    let p=i*32+31
+                    assert pixels[p]==table[k+index] && depths[p]==t
+                    assert pixels[p-1]==0 && depths[p-1]==0.0
+                }
+            }
+        }
+    }
+}

@@ -194,20 +194,47 @@ pub fn plane_into(mut pixels:[u32],mut depths:[f64],pitch:u64,a:Art,r:Ray,lo:u64
         depths[p]=t
     }
 }
-// Select the addressing mode once per column. Preserve multiply/divide order
-// to avoid moving a sample to a neighbouring texel at an exact boundary.
+// 24 fractional bits. With the bounds below, the fixed-point position
+// stays below 2^45 in magnitude. Truncating the start and the step costs
+// less than 168 units over 168 rows. Double rounding in either projection
+// contributes less than one more unit here. Within 256 units of an integer
+// use the original multiply-then-divide expression, including for negatives.
+@derive(Copy)
+pub struct WallSteps { pos:i64,step:i64 }
+@inline(always)
+pub fn wall_steps(origin:f64,t:f64,lo:u64) -> WallSteps {
+    if !(origin.abs()<=1000000.0 && t.abs()<=100000.0 && lo<168) {
+        // Zero stays on a boundary, so every sample uses the direct formula.
+        return WallSteps { pos:0,step:0 }
+    }
+    let v=origin+(lo.to_f64()-83.5)*(t/176.0)
+    WallSteps { pos:(v*16777216.0).to_i64(),step:(t*(16777216.0/176.0)).to_i64() }
+}
+@inline(always)
+@overflow(wrap)
+pub fn sample_row(s:WallSteps,origin:f64,t:f64,i:u64) -> i64 {
+    if ((s.pos+256)&16777215)<512 {
+        return (origin+(i.to_f64()-83.5)*t/176.0).floor().to_i64()
+    }
+    s.pos>>24
+}
+
+// Select the palette row and the first texel of this column once.
 @inline(always)
 @overflow(wrap)
 pub fn wall_pow2(mut pixels:[u32],mut depths:[f64],pitch:u64,img:Image,rgb:[u32],r:Ray,lo:u64,hi:u64,x:u64,anchor:f64,t:f64,k:u64) {
     let mask=img.h.to_i64()-1
     let origin=anchor-r.eye
+    let colors=rgb[k..k+256]
+    let tex=img.data[x..img.w*img.h]
+    let s=wall_steps(origin,t,lo)
     for i in lo..hi {
         let p=i*pitch+r.col
-        let v=origin+(i.to_f64()-83.5)*t/176.0
-        let y=(v.floor().to_i64()&mask).to_u64()
-        let c=img.data[y*img.w+x].to_u64()&255
-        pixels[p]=rgb[k+c]
+        let y=(sample_row(s,origin,t,i)&mask).to_u64()
+        let c=tex[y*img.w].to_u64()&255
+        pixels[p]=colors[c]
         depths[p]=t
+        s.pos+=s.step
     }
 }
 @overflow(wrap)
@@ -241,6 +268,9 @@ pub fn portal_rows(high:f64,low:f64,next_high:f64,next_low:f64,eye:f64,t:f64,top
 
 @overflow(wrap)
 priv fn column(mut pixels:[u32],mut depths:[f64],pitch:u64,origin_x:u64,mut f:Projection,rows:[PlaneRow],a:Art,w:Level,geometry:Level,r:Ray,start:u64,dx:f64,dy:f64) {
+    let bins=tile_bins(origin_x,pitch)
+    let stride=bin_stride(bins.count)
+    let slot=(bins.skip+r.col)/20
     let sec=start
     let entered=NONE
     let near=0.00001
@@ -250,8 +280,7 @@ priv fn column(mut pixels:[u32],mut depths:[f64],pitch:u64,origin_x:u64,mut f:Pr
         let t=100000.0
         let hit=NONE
         if f.seen[sec]!=f.generation { prepare(mut f,pitch,origin_x,w,geometry,sec,dx,dy) }
-        let bins=tile_bins(origin_x,pitch)
-        for edge in f.bins[sec*bin_stride(bins.count)+(bins.skip+r.col)/20] {
+        for edge in f.bins[sec*stride+slot] {
             // The entry edge has the same distance and cannot beat near.
             if edge.id==entered { continue }
             let dist=projected_hit(edge,r.vx,r.vy)
@@ -260,13 +289,16 @@ priv fn column(mut pixels:[u32],mut depths:[f64],pitch:u64,origin_x:u64,mut f:Pr
         let here=w.rooms[sec]
         let top=bound(row(here.high,r.eye,t),lo,hi)
         let bot=bound(row(here.low,r.eye,t),top,hi)
-        plane_into(mut pixels,mut depths,pitch,a,r,lo,top,here.high,here.ceil_pic,here.light,rows,0,here.high==w.rooms[start].high)
-        plane_into(mut pixels,mut depths,pitch,a,r,bot,hi,here.low,here.floor_pic,here.light,rows,168,here.low==w.rooms[start].low)
+        if top>lo {
+            plane_into(mut pixels,mut depths,pitch,a,r,lo,top,here.high,here.ceil_pic,here.light,rows,0,here.high==w.rooms[start].high)
+        }
+        if hi>bot {
+            plane_into(mut pixels,mut depths,pitch,a,r,bot,hi,here.low,here.floor_pic,here.light,rows,168,here.low==w.rooms[start].low)
+        }
         if top>=bot { return }
         if hit==NONE { break }
         let e=geometry.lines[hit]
         let front=geometry.sides[e.front].sector==sec
-        let side=geometry.sides[if front { e.front } else { e.back }]
         let other=if front { e.back } else { e.front }
         if other!=NONE {
             sec=geometry.sides[other].sector
@@ -280,6 +312,7 @@ priv fn column(mut pixels:[u32],mut depths:[f64],pitch:u64,origin_x:u64,mut f:Pr
                 continue
             }
         }
+        let side=geometry.sides[if front { e.front } else { e.back }]
         let along=((r.x+r.vx*t-e.ax)*e.dx+(r.y+r.vy*t-e.ay)*e.dy)/e.len
         let u=side.x+if front { along } else { e.len-along }
         let light=if e.dy==0.0 && here.light>=16 { here.light-16 } else { here.light }
@@ -289,10 +322,14 @@ priv fn column(mut pixels:[u32],mut depths:[f64],pitch:u64,origin_x:u64,mut f:Pr
             return
         }
         let next=w.rooms[sec]
-        let upper=if e.flags&8!=0 { here.high } else { next.high+a.images[side.top].h.to_f64() }
-        let lower=if e.flags&16!=0 { here.high } else { next.low }
-        wall(mut pixels,mut depths,pitch,a,r,top,lo,side.top,u,upper+side.y,t,light)
-        wall(mut pixels,mut depths,pitch,a,r,hi,bot,side.bottom,u,lower+side.y,t,light)
+        if lo>top {
+            let upper=if e.flags&8!=0 { here.high } else { next.high+a.images[side.top].h.to_f64() }
+            wall(mut pixels,mut depths,pitch,a,r,top,lo,side.top,u,upper+side.y,t,light)
+        }
+        if hi<bot {
+            let lower=if e.flags&16!=0 { here.high } else { next.low }
+            wall(mut pixels,mut depths,pitch,a,r,hi,bot,side.bottom,u,lower+side.y,t,light)
+        }
         if lo>=hi { return }
         entered=hit
         near=t+0.00001

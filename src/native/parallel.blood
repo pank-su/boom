@@ -28,6 +28,10 @@ pub fn draw_native(mut f:Frame,mut view:NativeView,w:Level,a:Art,p:Player) needs
         return
     }
     draw_bands(mut f,mut view.bands,w,a,p)
+    draw_hud(mut f,mut view,a,p)
+}
+
+pub fn draw_hud(mut f:Frame,mut view:NativeView,a:Art,p:Player) {
     let key=hud_key(p)
     if view.last is .Some(old) { if key==old { return } }
     status_bar(mut f,a,p)
@@ -44,12 +48,14 @@ priv fn draw_bands(mut f:Frame,mut bands:Vec<Frame>,w:Level,a:Art,p:Player) need
     std.tasks.par_for_chunks_mut(mut bands.slice_mut(0,n),1,|_i:u64,mut part:[Frame]| {
         scene(mut part[0],w,a,p)
     })
-    for band in bands {
-        let pitch=band.pitch
-        for y in 0..168u64 {
-            let begin=y*320+band.origin
-            let src=y*pitch
-            let _=std.slice.copy_from(mut f.color.slice_mut(begin,begin+pitch),band.color[src..src+pitch])
-        }
+    for band in bands { merge_band(mut f,band) }
+}
+
+pub fn merge_band(mut f:Frame,band:Frame) {
+    let pitch=band.pitch
+    for y in 0..168u64 {
+        let begin=y*320+band.origin
+        let src=y*pitch
+        let _=std.slice.copy_from(mut f.color.slice_mut(begin,begin+pitch),band.color[src..src+pitch])
     }
 }

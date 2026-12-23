@@ -1,0 +1,68 @@
+namespace doomport
+
+test "live renderer assigns one unique region per thread including small pools" {
+    for width in [1u64,2,3,4,5,6,8,16] {
+        let n=live_width(width)
+        assert n>=1 && n<=width && n<=5
+        let lanes=make_lanes(n)
+        assert lanes.len_linear()+1==n
+        let team=lanes.view_linear()
+        let f=frame()
+        let counts=Vec.filled<u64>(320,0)
+        for k in 0..n {
+            let band=live_tile(k,n)
+            for x in 0..band.pitch { counts[x+band.origin]+=1 }
+            for j in 0..168u64 {
+                for x in 0..band.pitch { band.color[j*band.pitch+x]=(j*320+band.origin+x+1).to_u32() }
+            }
+            merge_band(mut f,band)
+        }
+        for j in 0..team.len() { assert team[j].state.load(.Acquire)==0 }
+        std.Vec.drain_with(move lanes,|move lane:Lane| { recycle(move lane) })
+        for x in 0..320u64 { assert counts[x]==1 }
+        for k in 0..53760u64 { assert f.color[k]==(k+1).to_u32() }
+        for k in 53760..64000u64 { assert f.color[k]==0 }
+    }
+}
+
+test "live worker hands off an idle tile, draws changing states, then shuts down" {
+    let w=empty_level()
+    let a=Art { images:[],ids:Map.new(),rgb:Vec.filled<u32>(8192,0),sky:0 }
+    for i in 0..8192u64 { a.rgb[i]=(i*1057).to_u32() }
+    a.images.push(blank(1,1))
+    let img=blank(64,64)
+    for i in 0..4096u64 { img.data[i]=(i%251).to_u16() }
+    a.images.push(move img)
+    w.leaves.push(0); w.links.push([]); w.links[0].push(0)
+    w.rooms.push(Room { low:0.0,high:128.0,floor_pic:1,ceil_pic:0,light:190,group:0,special:0,target:128.0 })
+    w.sides.push(Side { sector:0,x:0.0,y:0.0,top:1,bottom:1,mid:1 })
+    w.lines.push(Edge { ax:120.0,ay:140.0,dx:0.0,dy: -280.0,front:0,back:NONE,len:280.0,flags:1,action:0,group:0 })
+    let geometry=scene_geometry(w)
+    let f=frame()
+    let ref=frame()
+    let p=player(0.0)
+    let Lane { task,state,wake,done }=lane(1,2)
+    let checks:u64=0
+    provide { std.tasks.PoolTasks } {
+        scope {
+            let child=fork { paint_worker(task,state,wake,done,geometry,a) }
+            for i in 0..13u64 {
+                w.yaw=i.to_f64()*0.1; w.rooms[0].light=180-10*i
+                p.bonus=(i%2).to_i64(); p.pain=(i%3).to_i64()
+                submit(task,state,wake,w,p)
+                scene(mut ref,w,a,p)
+                finish(mut f,task,state,done)
+                for y in 0..168u64 {
+                    for x in 160..320u64 { assert f.color[y*320+x]==ref.color[y*320+x] }
+                }
+                checks+=1
+            }
+            stop_lane(state,wake)
+            std.tasks.Task.join_ok(move child)
+        }
+    }
+    assert checks==13
+    let _=std.sync.Mutex.into_inner(move task)
+    std.sync.Channel.release(move wake)
+    std.sync.Channel.release(move done)
+}

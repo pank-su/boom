@@ -4,7 +4,7 @@ namespace doomport
 pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     let args=std.os.args()
     if args.len()==0 {
-        std.sys.Stdio.write_out("boom <IWAD> [E1M1|MAP01] [play|smoke|demo|bench|timedemo|trace|record|shot|menu|savetest|start|idle] [path]\n")?
+        std.sys.Stdio.write_out("boom <IWAD> [E1M1|MAP01] [play|smoke|demo|bench|timedemo|immediate|trace|record|shot|menu|savetest|start|idle] [path]\n")?
         return 2
     }
     // A trusted IWAD must remain unchanged for the lifetime of this view.
@@ -18,7 +18,7 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
     let m=find(d,level)
     if m+8>=d.len() { std.sys.Stdio.write_out("Invalid WAD or missing level\n")?; return 2 }
     let path=if args.len()>3 { args[3].clone() } else { "" }
-    let replay=mode=="trace" || mode=="timedemo"
+    let replay=mode=="trace" || mode=="timedemo" || mode=="immediate"
     let skill:u64=2
     let no_monsters=false
     let external:Vec<u8>=[]
@@ -77,7 +77,7 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
         if mode=="play" || mode=="smoke" {
             let f=frame()
             loop {
-                let status=window_loop(mut world,mut p,mut f,art,b,d,mode=="smoke",tag(current))?
+                let status=run_live(mut world,mut p,mut f,art,b,d,mode,tag(current))?
                 if status!=9 && !p.done { break status }
                 if p.done { current=route(current,p.secret) }
                 if current.len()==0 { break 0u8 }
@@ -98,8 +98,11 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
                 init_lights(mut world,mut p.index)
             }
         }
-        else if replay && path.len()>0 { timedemo(mut world,mut p,art,external,mode=="trace")? }
-        else if replay { timedemo(mut world,mut p,art,b[builtin.pos..builtin.pos+builtin.size],mode=="trace")? }
+        else if replay {
+            let clip=if path.len()>0 { external[0..external.len()] } else { b[builtin.pos..builtin.pos+builtin.size] }
+            let f=frame()
+            run_live(mut world,mut p,mut f,art,clip,d,mode,level)?
+        }
         else if mode=="demo" || mode=="bench" || (mode=="record" && path.len()>0) { playback(mut world,mut p,art,mode,path,b,d,level)? }
         else { 2u8 }
     }
@@ -152,7 +155,7 @@ pub fn playback(mut w:Level,mut p:Player,a:Art,mode:str,path:str,b:[u8],d:[Lump]
 priv fn axis(plus:bool,minus:bool) -> f64 {
     if plus==minus { 0.0 } else if plus { 1.0 } else { -1.0 }
 }
-pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],smoke:bool,level:u64) -> u8 needs { Sdl,std.tasks.Tasks,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],smoke:bool,level:u64,mut view:NativeView,team:[Lane]) -> u8 needs { Sdl,std.tasks.Tasks,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     if Sdl.init(32)==0 { return 3 }
     defer { Sdl.quit() }
     let win=Sdl.window(c"BOOM  /  Blood",960,720,32)
@@ -174,7 +177,6 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
     let ev=Vec.filled<u64>(16,0)
     let held=Vec.filled<bool>(256,false)
     let frames:u64=0
-    let view=render_bands()
     let next=Sdl.now()
     let paused=false
     let selected:u64=0
@@ -241,7 +243,7 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
                 if Sdl.audio(stream,pcm,630)==0 { return 8 }
             }
         }
-        draw_native(mut f,mut view,w,a,p)
+        draw_live(mut f,mut view,team,w,a,p)
         if overlay { automap(mut f,w,zoom) }
         if paused { native_menu(mut f,mut view,a,selected,now/1000000) }
         if Sdl.update(t,0,f.color,1280)==0 || Sdl.clear(r)==0 || Sdl.copy_pixels(r,t,0,0)==0 || Sdl.present(r)==0 { return 7 }

@@ -124,12 +124,29 @@ pub fn plane(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,z:f64,pic:u64,light:u64) {
     }
     let base=(255-std.num.min(255u64,light))/10
     let h=(r.eye-z)*176.0
+    // Hoist the flat and palette bounds out of the hot pixel loop.
+    if img.w==64 && img.h==64 {
+        let tex=img.data[0..4096]
+        let colors=a.rgb[0..8192]
+        for i in lo..hi {
+            let p=i*f.pitch+r.col
+            let t=(h/(i.to_f64()-83.5)).abs()
+            let u=r.x+t*r.vx
+            let v= -r.y-t*r.vy
+            let off=(tile64(v)<<6)|tile64(u)
+            let c=tex[off].to_u64()&255
+            let k=std.num.min(31u64,base+(t/88.0).to_u64())
+            f.color[p]=colors[(k<<8)|c]
+            f.depth[p]=t
+        }
+        return
+    }
     for i in lo..hi {
         let p=i*f.pitch+r.col
         let t=(h/(i.to_f64()-83.5)).abs()
         let u=r.x+t*r.vx
         let v= -r.y-t*r.vy
-        let off=if img.w==64 && img.h==64 { (tile64(v)<<6)|tile64(u) } else { wrap(v,img.h)*img.w+wrap(u,img.w) }
+        let off=wrap(v,img.h)*img.w+wrap(u,img.w)
         let c=img.data[off].to_u64()&255
         let k=std.num.min(31u64,base+(t/88.0).to_u64())
         f.color[p]=a.rgb[(k<<8)|c]

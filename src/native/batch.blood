@@ -17,7 +17,7 @@ pub fn offline_queue() -> RenderQueue needs { std.tasks.Tasks } {
     let width=std.tasks.Tasks.width()
     render_queue(if width<=1 { 1u64 } else { std.num.min(width,8u64)*2 })
 }
-priv fn capture(mut s:Pending,w:Level,p:Player,number:u64) {
+pub fn capture(mut s:Pending,w:Level,p:Player,number:u64) {
     s.number=number; s.hero=p
     s.world.x=w.x; s.world.y=w.y; s.world.yaw=w.yaw
     s.world.rooms.clear(); s.world.rooms.append_copy(w.rooms)

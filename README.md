@@ -52,13 +52,32 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 
 Open [localhost:8080](http://localhost:8080/). Use HTTPS for remote hosting. The game needs WebAssembly SIMD, Web Crypto and gzip decompression. The build verifies the original archive and both IWADs, packages the data with its license and credits, and tests the compiled module in Node. It starts all 68 maps and exercises movement, audio and restart in each campaign. Starting a map does not prove that it can be finished.
 
-The [browser driver](web/browser.blood.in) replaces SDL in a temporary Blood package. It runs the same `step`, `draw` and `sound_frame` functions as the native build. Binaryen Asyncify suspends the loop at one `extern service` call per frame. The [host](web/engine.mjs) returns input and borrows pixel and audio buffers until the next tic. JavaScript handles Canvas, Web Audio and the device controls.
+The [browser driver](web/driver/browser.blood) replaces SDL in a temporary Blood package. It runs the same `step`, `draw` and `sound_frame` functions as the native build. Binaryen Asyncify suspends the loop at one `extern service` call per frame. The [host](web/public/engine.mjs) returns input and borrows pixel and audio buffers until the next tic. JavaScript handles Canvas, Web Audio and the device controls.
+
+## Project layout
+
+The native package reads `src/`. The web build combines only `src/engine/` with the browser driver. Both targets use the same `doomport` namespace and gameplay code.
+
+| Directory | Contents |
+|---|---|
+| [src/engine/world](src/engine/world) | WAD files, levels, spawning, sector lights and special actions |
+| [src/engine/game](src/engine/game) | Player state, the 35 Hz tick and deterministic randomness |
+| [src/engine/physics](src/engine/physics) | Movement, collision grids, BLOCKMAP and wall sliding |
+| [src/engine/actors](src/engine/actors) | Monster perception, movement and AI timers |
+| [src/engine/combat](src/engine/combat) | Weapons, ammo, firing states, projectiles and damage |
+| [src/engine/render](src/engine/render) | Texture loading, software renderer, HUD and automap |
+| [src/engine/audio](src/engine/audio) | Music parser, synthesizer and effects mixer |
+| [src/native](src/native) | Native entry point, SDL3, keyboard input, demos and saves |
+| [src/tests](src/tests) | Blood unit and regression tests, run with `blood test` |
+| [web/driver](web/driver) · [web/public](web/public) | WebAssembly entry point and manifest, browser UI and host code |
+| [bench](bench) · [bench/results](bench/results) | Benchmark and reference tools, Python tests and recorded measurements |
+| [tools](tools) · [media](media) | SDL smoke test, video recorder, gameplay capture and credits |
 
 ## Engine notes
 
-- **Maps and art.** `wad.blood` looks up lumps from the end of the directory. `level.blood` loads the classic map, BSP, sectors and actors. `art.blood` reserves texture IDs in directory order but assembles only the composites a level uses. This keeps snapshot IDs stable. The renderer follows rays through vertically clipped portals rather than drawing the original BSP traversal. It renders 320×200 pixels for a 4:3 display.
-- **Movement.** `motion.blood`, `move_player.blood` and `slide.blood` handle 16.16 momentum, friction, falls, steps and three-ray wall sliding. The original BLOCKMAP preserves line order for sliding. A conservative 128-unit grid provides spatial queries and a fallback.
-- **Gameplay.** A tic is 1/35 second. Sector effects include lights, damaging floors, secrets, locked doors, lifts, teleports and some walk triggers. `thinker.blood` and `chase.blood` handle individual timers, REJECT, sound propagation, pursuit and attacks. Weapons have separate animation and flash states. Ammo is charged on the firing action, not the initial keypress.
+- **Maps and art.** [`wad.blood`](src/engine/world/wad.blood) looks up lumps from the end of the directory. [`level.blood`](src/engine/world/level.blood) loads the classic map, BSP, sectors and actors. [`art.blood`](src/engine/render/art.blood) reserves texture IDs in directory order but assembles only the composites a level uses. This keeps snapshot IDs stable. The renderer follows rays through vertically clipped portals rather than drawing the original BSP traversal. It renders 320×200 pixels for a 4:3 display.
+- **Movement.** [`motion.blood`](src/engine/physics/motion.blood), [`move_player.blood`](src/engine/physics/move_player.blood) and [`slide.blood`](src/engine/physics/slide.blood) handle 16.16 momentum, friction, falls, steps and three-ray wall sliding. The original BLOCKMAP preserves line order for sliding. A conservative 128-unit grid provides spatial queries and a fallback.
+- **Gameplay.** A tic is 1/35 second. Sector effects include lights, damaging floors, secrets, locked doors, lifts, teleports and some walk triggers. [`thinker.blood`](src/engine/actors/thinker.blood) and [`chase.blood`](src/engine/actors/chase.blood) handle individual timers, REJECT, sound propagation, pursuit and attacks. Weapons have separate animation and flash states. Ammo is charged on the firing action, not the initial keypress.
 - **Audio.** The mixer produces 630 mono samples per tic at 22,050 Hz. It mixes eight DMX effects channels with a 32-voice synthesizer for MUS and MIDI 0/1. This is not an OPL emulator or a General MIDI sound bank.
 - **Blood.** `needs` and `provide` mark platform effects. `defer` releases SDL handles. Owned vectors hold game state, borrowed slices cross the platform boundary and `Option<Command>` signals the end of a demo. `@derive(std.Json)` drives snapshot serialization. Restoration validates the original actor slots, including removed actors, before changing live state.
 
@@ -88,15 +107,15 @@ python3 bench/parity.py ./boom /path/to/new-oracle-build/oracle /path/to/freedoo
 
 ```sh
 python3 -B -m unittest discover -s bench -p 'test_*.py'
-sh smoke.sh /path/to/freedoom1.wad
+sh tools/smoke.sh /path/to/freedoom1.wad
 python3 bench/check_maps.py ./boom /path/to/freedoom1.wad /path/to/freedoom2.wad
 ./boom /path/to/freedoom1.wad E1M1 bench
-python3 record.py ./boom /path/to/freedoom1.wad media/boom.mp4
+python3 tools/record.py ./boom /path/to/freedoom1.wad media/boom.mp4
 ```
 
-`build.sh` runs tests, type checking, lint and the release build. `smoke.sh` checks 35 frames and an audio stream on SDL dummy devices. `check_maps.py` checks the first frame of each map. Run `savetest` in an empty directory; it refuses to replace an existing save.
+`build.sh` runs tests, type checking, lint and the release build. `tools/smoke.sh` checks 35 frames and an audio stream on SDL dummy devices. `check_maps.py` checks the first frame of each map. Run `savetest` in an empty directory; it refuses to replace an existing save.
 
-The [E1M1 video](media/boom.mp4) comes from game tree `2eb660c0e01cce21152f1bb7195f87e225a66f0e`. The texture optimization preserved all 420 frames and the PCM stream byte for byte. `record.py` uses FFmpeg to package a new run and overwrites the output video. Neither Python nor FFmpeg is required for native play.
+The [E1M1 video](media/boom.mp4) comes from game tree `2eb660c0e01cce21152f1bb7195f87e225a66f0e`. The texture optimization preserved all 420 frames and the PCM stream byte for byte. `tools/record.py` uses FFmpeg to package a new run and overwrites the output video. Neither Python nor FFmpeg is required for native play.
 
 ## Credits and license
 

@@ -11,7 +11,7 @@ Previously BOOM assembled every composite texture at startup. The new loader res
 | E1M1, 420 scripted frames | 128.569 ms | 108.253 ms | 15.80% | 12/12 |
 | E1M6, 350 demo commands | 162.733 ms | 143.469 ms | 11.84% | 12/12 |
 
-[Raw pairs and SHA-256 digests](texture-pairs.json). Each executable warmed up once. The measurement order alternated for 12 pairs. BOOM finished E1M1 at 52 HP and E1M6 at 64 HP. The savings include loading time, so do not extrapolate these percentages to sustained frame rates.
+[Raw pairs and SHA-256 digests](results/texture-pairs.json). Each executable warmed up once. The measurement order alternated for 12 pairs. BOOM finished E1M1 at 52 HP and E1M6 at 64 HP. The savings include loading time, so do not extrapolate these percentages to sustained frame rates.
 
 The benchmark checks final state and a sampled checksum. Separate byte comparisons found no change to 420 raw E1M1 frames, the PCM stream, the first frames of all 68 maps or the four DEMO1 state traces with and without monsters. These checks compare two BOOM builds, not BOOM against the original renderer.
 
@@ -21,7 +21,7 @@ python3 bench/render-pairs.py /path/to/before /path/to/after /path/to/freedoom1.
 
 ## Same input across three engines
 
-The first 350 commands of Phase 1 DEMO1 on E1M6, one warmup, nine timed runs per engine, rotating order. Median wall times from the [independent three-engine run](m1-pro-textures.json) differ slightly from the paired measurements above.
+The first 350 commands of Phase 1 DEMO1 on E1M6, one warmup, nine timed runs per engine, rotating order. Median wall times from the [independent three-engine run](results/m1-pro-textures.json) differ slightly from the paired measurements above.
 
 | Engine | Median | Commands/s |
 |---|---:|---:|
@@ -54,8 +54,8 @@ python3 bench/run.py /path/to/freedoom1.wad ./boom "$tmp/build/dg-nowipe" "$tmp/
 
 These runs used different gameplay code. Only compare timings across builds when the input window and the underlying simulation agree.
 
-- **Weapon overlays, 350 commands.** [Measurements](m1-pro-psprite.json) for game tree `2eb660c0e01cce21152f1bb7195f87e225a66f0e`: BOOM 160.665 ms, doomgeneric 95.049 ms, Chocolate Doom 70.595 ms. [Weapon tests](psprite-weapons.json) matched all 15 tracked fields over 4,995 tics. [Full demo traces](psprite-parity.json) show matching movement for the first 207 tics on E1M6 and 407 on MAP03. The first random-index differences occur earlier, at zero-based tics 43 and 338.
+- **Weapon overlays, 350 commands.** [Measurements](results/m1-pro-psprite.json) for game tree `2eb660c0e01cce21152f1bb7195f87e225a66f0e`: BOOM 160.665 ms, doomgeneric 95.049 ms, Chocolate Doom 70.595 ms. [Weapon tests](results/psprite-weapons.json) matched all 15 tracked fields over 4,995 tics. [Full demo traces](results/psprite-parity.json) show matching movement for the first 207 tics on E1M6 and 407 on MAP03. The first random-index differences occur earlier, at zero-based tics 43 and 338.
 - **Fixed-point movement, 700 commands.** [Engine and renderer results](motion.md).
-- **Arsenal, BSP and mixer, 700 commands.** [Samples](m1-pro-arsenal.json): BOOM 272.445 ms, doomgeneric 166.805 ms, Chocolate Doom 107.895 ms. The mixer is not run in timedemo mode.
-- **First alpha, 700 commands.** [Samples](m1-pro.json) for `7be435a`: BOOM 394.675 ms, doomgeneric 163.723 ms and Chocolate Doom 3.1.1 106.314 ms. This setup used Apple Clang 17, SDL3 3.4.14 and SDL2-compat 2.32.70.
-- **First spatial indexing pass.** [Paired samples](optimization.json) against `7be435a`: E1M1 fell from 166.140 to 135.842 ms (18.2%); E1M6 fell from 398.570 to 268.688 ms (32.6%). The 128-unit grid, projection bins, 64×64 addressing and conditional tinting preserved 420 E1M1 frames and 68 initial map frames. This does not cover subsequent gameplay changes.
+- **Arsenal, BSP and mixer, 700 commands.** [Samples](results/m1-pro-arsenal.json): BOOM 272.445 ms, doomgeneric 166.805 ms, Chocolate Doom 107.895 ms. The mixer is not run in timedemo mode.
+- **First alpha, 700 commands.** [Samples](results/m1-pro.json) for `7be435a`: BOOM 394.675 ms, doomgeneric 163.723 ms and Chocolate Doom 3.1.1 106.314 ms. This setup used Apple Clang 17, SDL3 3.4.14 and SDL2-compat 2.32.70.
+- **First spatial indexing pass.** [Paired samples](results/optimization.json) against `7be435a`: E1M1 fell from 166.140 to 135.842 ms (18.2%); E1M6 fell from 398.570 to 268.688 ms (32.6%). The 128-unit grid, projection bins, 64×64 addressing and conditional tinting preserved 420 E1M1 frames and 68 initial map frames. This does not cover subsequent gameplay changes.

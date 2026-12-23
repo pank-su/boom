@@ -2,7 +2,7 @@ Package {
     name: "doomport"
     version: "0.1.0"
     entry: "doomport.main"
-    src: "."
+    src: "src"
     ffi: Ffi {
         symbols: ["SDL_*"]
         macos: Link { libs: ["SDL3"], lib_dirs: ["lib"] }

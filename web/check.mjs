@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {join} from 'node:path';
-import {createGame} from './engine.mjs';
+import {createGame} from './public/engine.mjs';
 
 const dir = process.argv[2];
 const module = await WebAssembly.compile(readFileSync(join(dir, 'boom.wasm')));

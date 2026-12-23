@@ -65,6 +65,46 @@ CMAKE_PREFIX_PATH="$prefix" python3 bench/boom_family.py dsda-doom "$tmp/dsda" "
 
 ## Measurements
 
+## All six with ThinLTO
+
+For [the matched build comparison](results/m1-pro-all-thin.json), use `sh build.sh` for BOOM. Follow the dependency and checkout steps below, then run this block in the same shell after all paths exist. These additional builds go to new directories. The classic script calls Clang directly for doomgeneric, so the temporary copy below adds the explicit compiler argument; environment flags alone would not change it. The CMake programs use the same release options as before plus `-flto=thin` at compile and link time. Platform libraries are not rebuilt with these settings.
+
+```sh
+mkdir "$tmp/equal"
+cp bench/null.c bench/frame_window.h "$tmp/equal/"
+python3 - "$tmp/equal/thin_classic.py" <<'PY'
+import sys
+from pathlib import Path
+src = Path('bench/references.py').read_text()
+old = "['clang', '-O3',"
+if src.count(old) != 1:
+    raise SystemExit('Unexpected compiler invocation')
+Path(sys.argv[1]).write_text(src.replace(old, "['clang', '-flto=thin', '-O3',"))
+PY
+(
+  export CFLAGS=-flto=thin CXXFLAGS=-flto=thin LDFLAGS=-flto=thin
+  python3 -B "$tmp/equal/thin_classic.py" --count-views "$tmp/dg/doomgeneric" "$tmp/choc" "$tmp/equal/classics"
+  CMAKE_PREFIX_PATH="$tmp/deps" python3 -B bench/woof.py "$tmp/woof" "$tmp/equal/woof"
+  python3 -B bench/boom_family.py prboom-plus "$tmp/prplus" "$tmp/equal/prplus"
+  CMAKE_PREFIX_PATH="$prefix" python3 -B bench/boom_family.py dsda-doom "$tmp/dsda" "$tmp/equal/dsda"
+)
+mkdir "$tmp/equal/results"
+for series in 1 2 3; do
+  for fixture in MAP03:350 E1M6:350 MAP22:350 MAP03:700; do
+    map=${fixture%:*}; n=${fixture#*:}
+    if [ "$map" = E1M6 ]; then wad=$WAD1; else wad=$WAD2; fi
+    python3 -B bench/run.py --checked-classic --frame-window --immediate --level "$map" --commands "$n" \
+      "$wad" ./boom "$tmp/equal/classics/dg-nowipe" "$tmp/equal/classics/choc-build/src/chocolate-doom" \
+      --prboom "$tmp/equal/prplus/build/prboom-plus" --dsda "$tmp/equal/dsda/build/dsda-doom" \
+      --woof "$tmp/equal/woof/build/src/woof" > "$tmp/equal/results/$map-$n-$series.json"
+  done
+done
+```
+
+Run without concurrent builds. Use `ninja -C BUILD_DIR -t commands TARGET` to verify `-flto=thin` on compilation and final linking. Each invocation rotates the six engines through all starting positions three times after warmup. Concatenate the three `view_ns` arrays per input and engine before taking the median. Divide by one million to get milliseconds over the **entire** window. Repeat separately for `wall_ns`. The previous BOOM used exactly the same controls. For an isolated A/B test of BOOM, use 36 alternating pairs per input after one BA warmup. Verify count, health, movement, checksum and all remaining output after stripping the two elapsed values.
+
+### Historical mixed-flag builds
+
 The current `sh build.sh` builds `./boom` with ThinLTO. The measured file was named `boom-thin`. To reproduce the recorded binary names from clean exports, build the same sources with `blood build --release --opt 3 --lto thin -o boom-thin --all-errors` and pass `./boom-thin` instead of `./boom`. To reproduce the slower comparison, use `blood build --release --opt 3 -o boom` separately. Keep the two data directories distinct.
 
 Run without parallel builds or other benchmarks. Each invocation rotates the six engines through all six positions three times after one warmup. The settings use dummy SDL drivers. The reference builds count complete player views and check resolution and health. BOOM checks simulation length, final health, motion and a repeatable frame checksum. `--immediate` additionally requires a completed join for every game command. The lengths and input hashes are pinned; `MAP22` selects DEMO3, not DEMO1.

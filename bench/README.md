@@ -1,6 +1,27 @@
 # BOOM benchmarks
 
-## Adaptive renderer: native ThinLTO build
+## ThinLTO enabled for all six engines
+
+Astra rebuilt the five controls with Apple Clang ThinLTO, then compared them with the native Blood ThinLTO build on an eight-core Apple M1 Pro. BOOM led on three of four inputs between rendered views and on all four when including startup and shutdown. The exception was **MAP03 at 350 commands**. Over 349 intervals BOOM took 0.205 ms more than Chocolate Doom, and won 24 of 54 rounds. This supersedes the earlier mixed-flag comparison below.
+
+**Median milliseconds between completed views** (lower is better). Each row pools 54 rounds from three series. Saved = 1 − BOOM time / Chocolate Doom time, using unrounded medians. Negative means BOOM took longer.
+
+| Map | Commands | Intervals | BOOM | Chocolate Doom | doomgeneric | Woof | PrBoom+ | DSDA-Doom | Saved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E1M6 | 350 | 349 | 31.632 | 47.527 | 77.535 | 100.404 | 76.534 | 78.135 | 33.44% |
+| MAP03 | 350 | 349 | 23.850 | 23.645 | 52.367 | 41.118 | 37.147 | 37.876 | -0.87% |
+| MAP22 | 350 | 349 | 21.220 | 23.273 | 51.165 | 38.977 | 36.611 | 38.805 | 8.83% |
+| MAP03 | 700 | 699 | 49.621 | 52.428 | 110.085 | 92.839 | 84.423 | 85.244 | 5.35% |
+
+[Current run](results/m1-pro-all-thin.json) · [Before the scheduler change](results/m1-pro-all-thin-before.json) · [Paired BOOM measurements](results/merge-cost-pairs.json) · [Reproduction steps](six.md#all-six-with-thinlto)
+
+**Protocol.** Each six-engine run includes 1,296 measured launches, not counting warmups. In the new run BOOM won 170 of 216 view windows and 215 of 216 whole-process rounds. The longer MAP03 run includes the shorter prefix. Its first series favored Chocolate Doom, and the next two favored BOOM. No series were discarded. BOOM measures after worker joins and HUD drawing, while controls timestamp the return from `R_RenderPlayerView`. Audio and presentation are off. All programs completed the same number of 320×200 views on the same input but did not simulate the same state. On E1M6, for instance, BOOM finished with 64 HP and the controls with 100 HP. This is not a universal ranking.
+
+**Change.** The thread drawing the first strip also assembles the image. When balancing five lanes, BOOM now adds 1/32 of total measured drawing time to the caller’s cost estimate. This changes only the next frame’s strip widths. In a separate alternating comparison BOOM reduced median view time by 1.55% on short MAP03. Across four inputs it won 93 of 144 pairs, a small improvement rather than a consistent win on every launch.
+
+**Verification.** The native change passed 103 Blood tests and 12 Python tests. The immediate and queued renderers each matched all 1,400 distinct frame positions in the previous BOOM, including the long MAP03 input. State traces, the separate 420-frame recording, PCM and save bytes matched. SDL smoke and replay checks passed with worker pool widths 1, 2, 3, 4, 5, 6, 8 and 12. The shared engine and browser sources were unchanged.
+
+## Historical: ThinLTO for BOOM only
 
 BOOM had the lowest median on four replay inputs against five other ports, both between rendered views and from launch to exit. The closest case was MAP03 at 350 commands: BOOM won 52 of 54 view windows. Across all inputs, BOOM won **106 of 108 windows** and all 108 process-time rounds. Every round launched six native programs, for 648 measurements excluding warmups. The longer MAP03 run overlaps the shorter one.
 

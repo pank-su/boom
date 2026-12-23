@@ -2,7 +2,32 @@
 
 Astra measured native release builds on an Apple M1 Pro running macOS 26.3, Blood 0.0.19 `--release --opt 3` and Freedoom 0.13.0. Lower wall time is better. These are separate processes, including IWAD loading, startup and shutdown. **They do not measure display FPS, browser speed or the speed of a language.**
 
-## Per-frame and queued rendering: four engines
+## Six engines, three maps, two rendering paths
+
+BOOM had the lowest median process time in all eight rows. It finished first in 140 of 144 rounds. Each round launched all six programs separately. Each row includes 18 measured rounds after a warmup, with the starting order rotated three times through the field. The `immediate` rows draw the current frame to completion before accepting the next command. The `timedemo` rows let BOOM render snapshots in batches. The controls are the same in both sets.
+
+**Median milliseconds per process**, including startup, loading, software rendering and shutdown. The last column is the reduction relative to Chocolate Doom, the fastest control. [All 864 samples, per-run counts, paired measurements and hashes](results/m1-pro-six.json). Source tree `ef9b470f9117ccfefc36df3f7e7caabbd966be8b`.
+
+| BOOM path | Map | Tics | BOOM | Chocolate Doom | doomgeneric | Woof | PrBoom+ | DSDA-Doom | Saved |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| immediate | E1M6 | 350 | 50.270 | 73.472 | 97.092 | 225.158 | 296.692 | 305.846 | 31.58% |
+| immediate | MAP03 | 350 | 40.973 | 47.425 | 69.752 | 164.086 | 254.830 | 262.135 | 13.61% |
+| immediate | MAP22 | 350 | 37.206 | 46.668 | 68.202 | 162.512 | 254.299 | 262.447 | 20.28% |
+| immediate | MAP03 | 700 | 74.645 | 78.064 | 134.160 | 217.359 | 302.902 | 312.373 | 4.38% |
+| timedemo | E1M6 | 350 | 45.479 | 72.612 | 97.064 | 224.654 | 296.565 | 304.874 | 37.37% |
+| timedemo | MAP03 | 350 | 36.731 | 47.536 | 69.644 | 165.256 | 254.836 | 261.947 | 22.73% |
+| timedemo | MAP22 | 350 | 35.561 | 47.027 | 68.311 | 161.825 | 254.559 | 262.377 | 24.38% |
+| timedemo | MAP03 | 700 | 61.849 | 78.029 | 134.037 | 217.423 | 302.719 | 312.347 | 20.74% |
+
+**Workloads.** The 350-command inputs are Phase 1 DEMO1 (E1M6), Phase 2 DEMO1 (MAP03) and Phase 2 DEMO3 (MAP22). MAP03 also uses a longer 700-command prefix that overlaps the short one. These are all the classic single-player demo headers supported by BOOM in the two pinned IWADs. Multiplayer recordings were excluded, not converted. BOOM died before 700 commands on E1M6 and MAP22; these failed workloads are not timed. No single-core, browser or universal speed record is implied. Startup costs matter here, especially on the shorter clips. The engines do not simulate identical states: BOOM finished MAP22 at 55 HP while the reference ports finished at 100 HP.
+
+**Frame-count correction.** On the two original C builds a 350-tic run drew 349 views; the first tic was processed before the display loop. The optional `--count-views` adapters add a single initial display after graphics setup, not an extra game tic. The new comparison rejects any mismatch between command and view counts. All five controls report a 320×200 buffer on every counted view and positive final health. For PrBoom+ and DSDA-Doom, `boom_family.py` disables the timed wipe, bypasses the final display upload and logs the counters instead of the completion dialog. Software rendering stays enabled. These are separate benchmark builds, not stock executable measurements. Older results below used gametic counts only for Chocolate Doom and doomgeneric.
+
+**BOOM changes.** Clip vertical patch posts once, reserve image storage, avoid copying actors whose timers do not expire and narrow the visibility search to grid columns crossed within each row. Against the previous worker tree `f3dfd08b3f6f75374a9bb6fe1f2c81cdae8f5fe2`, median process time fell 2.37–4.92% in a separate alternating A/B run (86 of 96 pairs faster). Separate instrumented builds reproduced all 1,400 distinct frame positions and movement and weapon traces from the previous BOOM, including the 700-tic MAP03 prefix, in both render paths. The 420-frame recording and PCM stream also matched. These tests establish regression coverage, not parity with the C ports.
+
+See [the six-engine build instructions](six.md) to reproduce the measurements.
+
+## Historical: per-frame and queued rendering, four engines
 
 **BOOM had the lowest median process time in all four tests.** In `immediate` mode it finishes the same 320×200 frame used by the SDL game loop before advancing to the next command. It does not display the frame or wait for the real-time clock. In `timedemo` mode it can draw independent snapshots in batches. The reference executables are unchanged between rows. These are native throughput tests, not measurements of interactive latency.
 
@@ -81,11 +106,11 @@ The first 350 commands of Phase 1 DEMO1 on E1M6, one warmup, nine timed runs per
 
 All three receive the same input but produce different game states and images. That older BOOM build took longer than both C implementations. The run deliberately stops before the player dies. In the 700-command test BOOM simulates only 490 tics, so that result is rejected.
 
-## Protocol and reproduction
+## Earlier benchmarks: protocol and reproduction
 
 `run.py` checks the selected campaign’s IWAD hash, preserves the demo header and appends the end marker. It uses `perf_counter_ns`, not the internal tic timer. Audio, screen presentation and the initial timed wipe are off. Software rendering remains enabled. Chocolate Doom uses `-noblit`; doomgeneric converts the framebuffer but has an empty `DG_DrawFrame`.
 
-Chocolate Doom and doomgeneric must report the expected number of gametics and exit with 0 or 255. Their health and exact view counts are not independently checked. The optional [Woof adapter](woof.py) disables the wipe and replaces the final dialog with counters. Stock Woof executes one tic before its display loop, so an initial test produced 349 views for 350 commands. That run was excluded. The adapter calls `D_Display` once after that first tic, without advancing the simulation, and checks every view's dimensions. `run.py` requires 350 gametics, 350 player views at 320×200, positive final health and exit code 0 for the reported intervals. BOOM must process every command, move, finish alive, and repeat its sampled checksum, movement count and final HP. The `--immediate` path must also report a completed frame per command. Passing these checks does not imply synchronized play.
+Without `--checked-classic`, Chocolate Doom and doomgeneric must report the expected number of gametics and exit with 0 or 255. That older mode does not independently check their health and exact view counts. The optional [Woof adapter](woof.py) disables the wipe and replaces the final dialog with counters. Stock Woof executes one tic before its display loop, so an initial test produced 349 views for 350 commands. That run was excluded. The adapter calls `D_Display` once after that first tic, without advancing the simulation, and checks every view's dimensions. `run.py` requires 350 gametics, 350 player views at 320×200, positive final health and exit code 0 for the reported intervals. BOOM must process every command, move, finish alive, and repeat its sampled checksum, movement count and final HP. The `--immediate` path must also report a completed frame per command. Passing these checks does not imply synchronized play.
 
 ### Reproduce
 

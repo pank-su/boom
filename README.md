@@ -10,9 +10,9 @@ BOOM is a playable single-player alpha. It runs both Freedoom campaigns but does
 
 ## Native rendering
 
-On an eight-core Apple M1 Pro, BOOM had the lowest median **whole-process time** in all four live replay tests against five native ports. With startup excluded it led on three of four inputs. On the first 350 commands of MAP03, BOOM and Chocolate Doom were effectively tied; Chocolate Doom had the lower median by 1.417 µs over 349 intervals. [Raw measurements, inputs and limitations](bench/README.md). These headless tests do not measure display FPS, input latency or all DOOM ports.
+On an eight-core Apple M1 Pro, BOOM with ThinLTO had the lowest median time on **four live replay inputs against five other native ports**, both with and without startup. Between the first and last views it took 8.24–41.45% less time than Chocolate Doom, the fastest control. Without ThinLTO it led only one of those four windows. [Measurements, including the slower build](bench/README.md). These are headless tests, not display FPS, full game parity or a universal ranking.
 
-SDL3 play and `immediate` use the same [scoped workers](src/native/worker.blood). The caller and up to four workers draw disjoint bands, then join before the next game tic. Offline playback and recording render up to 16 snapshots in parallel and consume them in order. Game logic and random draws stay sequential. The browser uses a single viewport without a worker pool.
+SDL3 play and `immediate` use the same [scoped workers](src/native/worker.blood). The caller and up to four workers draw disjoint bands and join before the next game tic. With five lanes, the previous frame’s render times determine how many columns each lane draws next. Offline playback and recording render up to 16 snapshots in parallel and consume them in order. Game logic and random draws stay sequential. The browser uses a single viewport without a worker pool.
 
 ## Play
 
@@ -119,7 +119,7 @@ python3 bench/check_maps.py ./boom /path/to/freedoom1.wad /path/to/freedoom2.wad
 python3 tools/record.py ./boom /path/to/freedoom1.wad media/boom.mp4
 ```
 
-`build.sh` runs tests, type checking, lint and the release build. `tools/smoke.sh` checks 35 frames and an audio stream on SDL dummy devices. `check_maps.py` checks the first frame of each map. Run `savetest` in an empty directory; it refuses to replace an existing save.
+`build.sh` runs tests, type checking, lint and the native ThinLTO release build. `tools/smoke.sh` checks 35 frames and an audio stream on SDL dummy devices. `check_maps.py` checks the first frame of each map. Run `savetest` in an empty directory; it refuses to replace an existing save.
 
 The [E1M1 video](media/boom.mp4) comes from game tree `2eb660c0e01cce21152f1bb7195f87e225a66f0e`. The texture optimization preserved all 420 frames and the PCM stream byte for byte. `tools/record.py` uses FFmpeg to package a new run and overwrites the output video. Neither Python nor FFmpeg is required for native play.
 

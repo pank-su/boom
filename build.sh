@@ -11,4 +11,4 @@ fi
 "$BLOOD" test
 "$BLOOD" check
 "$BLOOD" lint
-"$BLOOD" build --release --opt 3 -o boom
+"$BLOOD" build --release --opt 3 --lto thin -o boom

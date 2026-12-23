@@ -1,6 +1,27 @@
 # BOOM benchmarks
 
-## Between the first and last rendered views
+## Adaptive renderer: native ThinLTO build
+
+BOOM had the lowest median on four replay inputs against five other ports, both between rendered views and from launch to exit. The closest case was MAP03 at 350 commands: BOOM won 52 of 54 view windows. Across all inputs, BOOM won **106 of 108 windows** and all 108 process-time rounds. Every round launched six native programs, for 648 measurements excluding warmups. The longer MAP03 run overlaps the shorter one.
+
+**Milliseconds between first and last rendered views, lower is better.** Saved = 1 − BOOM median / Chocolate Doom median, using unrounded times. There is one fewer interval than commands. [Raw runs](results/m1-pro-adaptive.json) · [Build and reproduce](six.md#measurements).
+
+| Map | Commands | Intervals | Rounds | BOOM | Chocolate Doom | doomgeneric | Woof | PrBoom+ | DSDA-Doom | Saved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E1M6 | 350 | 349 | 18 | 29.615 | 50.582 | 85.222 | 100.739 | 76.746 | 80.338 | 41.45% |
+| MAP03 | 350 | 349 | 54 | 23.048 | 25.119 | 57.829 | 41.965 | 37.080 | 39.411 | 8.24% |
+| MAP22 | 350 | 349 | 18 | 20.454 | 24.561 | 56.432 | 39.560 | 36.636 | 40.188 | 16.72% |
+| MAP03 | 700 | 699 | 18 | 46.949 | 55.166 | 121.778 | 94.368 | 84.733 | 89.203 | 14.90% |
+
+Astra ran the same verified Freedoom 0.13.0 input per row on an eight-core M1 Pro, macOS 26.3 arm64. BOOM used Blood 0.0.19 `--release --opt 3 --lto thin`, default pool size, and a full software frame before each next command. No display, audio or batch rendering in this comparison. Hooks, view counts and state differences are described below. BOOM and the controls do not do identical work: E1M6 ends at 64 HP in BOOM and 100 HP in Chocolate Doom. These measurements do not show visual parity, display latency, relative language speed or a universal record.
+
+**Build and load matter.** The [first run without ThinLTO](results/m1-pro-adaptive-plain.json) led only E1M6 between views. Short MAP03 took 26.787 ms against 25.539 ms for Chocolate Doom. The two six-engine runs were separate, with variable background load. Do not attribute their whole difference to compiler flags. In [alternating tests on the same code](results/adaptive-pairs.json), enabling ThinLTO reduced median process time in all eight live and queued workloads and won 136 of 144 pairs. Comparing the old and new engine with ThinLTO on both, the new engine won 115 of 144 pairs. Queued E1M6 was essentially flat (0.11% slower). Without ThinLTO the new engine won only 59 of 144 pairs.
+
+**Engine changes.** Five rendering lanes start at 64 columns each. After the join, the caller shifts boundaries by at most 12 pixels for the next tic, keeping each band between 32 and 96 pixels. The projection bins stay tied to global screen coordinates. The caller projects actor sprites once in map order, and the workers receive visible sprites instead of full AI snapshots. Each offline queue slot retains its own status bar. The single-viewport browser path does not use native worker timings.
+
+**Validation.** Clean builds passed 102 Blood and 12 Python tests. The immediate and queued paths matched the previous BOOM byte for byte at 1,400 distinct frame positions. Movement and weapon traces, the 420-frame recording, PCM and save bytes matched. Native replays and SDL smoke ran at pool widths 1, 2, 3, 4, 5, 6, 8 and 12. The browser build matched 68 starts and 350-frame sequences on four of those maps. The source tree `cc3bdec0bd106fb0f7a5e24bfba31f21bc2473db` was measured before the native build script switched to ThinLTO. The script’s `boom` and the measured `boom-thin` had the same executable instructions but different file hashes.
+
+## Historical: fixed bands between the first and last rendered views
 
 Astra measured native release builds on an eight-core Apple M1 Pro, macOS 26.3 arm64, Blood 0.0.19 `--release --opt 3` and Freedoom 0.13.0. BOOM finished each view before the next game tic. The window starts **after** the first view and ends after the last. This removes startup and teardown while keeping the intervening simulation and software rendering. It is not a GPU, browser, display FPS or latency test.
 

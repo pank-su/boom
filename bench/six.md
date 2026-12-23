@@ -65,6 +65,8 @@ CMAKE_PREFIX_PATH="$prefix" python3 bench/boom_family.py dsda-doom "$tmp/dsda" "
 
 ## Measurements
 
+The current `sh build.sh` builds `./boom` with ThinLTO. The measured file was named `boom-thin`. To reproduce the recorded binary names from clean exports, build the same sources with `blood build --release --opt 3 --lto thin -o boom-thin --all-errors` and pass `./boom-thin` instead of `./boom`. To reproduce the slower comparison, use `blood build --release --opt 3 -o boom` separately. Keep the two data directories distinct.
+
 Run without parallel builds or other benchmarks. Each invocation rotates the six engines through all six positions three times after one warmup. The settings use dummy SDL drivers. The reference builds count complete player views and check resolution and health. BOOM checks simulation length, final health, motion and a repeatable frame checksum. `--immediate` additionally requires a completed join for every game command. The lengths and input hashes are pinned; `MAP22` selects DEMO3, not DEMO1.
 
 ```sh
@@ -84,12 +86,18 @@ done
 printf 'Raw samples: %s/measurements\n' "$tmp"
 ```
 
-Use the median of each engine's `wall_ns` array divided by one million. The denominator for the percentage saved is the median of the fastest other build. `boom_loop_ns` and internal 35 Hz timers are **not** used to rank engines. There is no input-equivalence claim between different maps or lengths. For an independent before/after comparison, run the two BOOM binaries on the same extracted `take_clip` fixture in both orders, alternating 12 pairs after one warmup. Reject any discrepancy in the complete output except `ns`.
+Use the median of each engine's `wall_ns` array divided by one million. The denominator for the percentage saved is the median of the fastest other build. `boom_loop_ns` and internal 35 Hz timers are **not** used to rank engines. There is no input-equivalence claim between different maps or lengths. For an independent before/after comparison, run the two BOOM binaries on the same extracted `take_clip` fixture in both orders, alternating 18 pairs after one warmup. Reject output differences other than elapsed `ns` and the time field on `FRAME_WINDOW`.
 
 ### View-to-view timing
 
 Rebuild all reference executables using this revision, including `bench/frame_window.h`. Use the immediate rows above. `--frame-window` requires both `--immediate` and `--checked-classic`; it rejects missing, duplicate or invalid timing records. Each run produces a single `FRAME_WINDOW N N-1 elapsed_ns` line with positive elapsed time. The reference clock is macOS `CLOCK_MONOTONIC`, and BOOM uses `std.perf.now_ns()`. Divide the median `view_ns` by one million for milliseconds per window, not per frame. Exclude the `timedemo` rows from this metric: batch completion is not the same as completing a frame before the next command.
 
-For the published close-call check, run the MAP03 350-command immediate invocation two additional times, preserving each JSON separately. Concatenate each program’s three raw `view_ns` arrays before computing its median. Repeat for `wall_ns`. Do not take the median of the three medians or select the fastest series. The [report](results/m1-pro-window.json) includes the six series (four initial plus two repeats).
+For both the current and previous reports, run the MAP03 350-command immediate invocation two additional times, preserving each JSON separately. Concatenate each program’s three raw `view_ns` arrays before computing its median. Repeat for `wall_ns`. Do not take the median of the three medians or select the fastest series. The [current report](results/m1-pro-adaptive.json) includes six series. Run the immediate rows in this order: MAP03-350, E1M6-350, MAP03-350, MAP22-350, MAP03-700, MAP03-350. Use one warmup per program at the start of each series. The queued rows are separate BOOM throughput checks and do not enter the six-engine view results.
+
+The [new paired measurements](results/adaptive-pairs.json) compare the previous engine and adaptive engine with identical flags, then isolate the flag change on the adaptive engine. For each of the eight rows use one BA warmup followed by 18 alternating pairs starting AB. `pass.IEegn0/control` means the previous source tree, `pass.IEegn0/release` the new tree. These names identify local samples, not required directories. The `boom-thin` suffix denotes ThinLTO. All raw durations are nanoseconds.
+
+### Historical fixed-band results
+
+For [the earlier close-call report](results/m1-pro-window.json), omit ThinLTO.
 
 The paired baseline uses the previous BOOM sources with only the new `src/native/demo.blood` timing instrumentation. Build both in clean directories with the same options. Compare output excluding elapsed `ns` and the timing value on `FRAME_WINDOW`, not frame or interval counts. Use the same one warmup and 12 alternating pairs described above.

@@ -1,0 +1,41 @@
+// GPL-2.0-or-later. Offline rendering only. Game logic, RNG and audio stay
+// sequential; completed frames are consumed in their original input order.
+namespace doomport
+
+pub struct Pending { world:Level,hero:Player,image:Frame,number:u64 }
+pub struct RenderQueue { items:Vec<Pending>,count:u64 }
+pub fn render_queue(size:u64) -> RenderQueue {
+    assert size>0 && size<=16
+    let items=Vec.with_capacity<Pending>(size)
+    for i in 0..size {
+        items.push(Pending { world:empty_level(),hero:player(0.0),image:frame(),number:0 })
+    }
+    RenderQueue { items:move items,count:0 }
+}
+// Limit in-flight surfaces. A single worker does not need a backlog.
+pub fn offline_queue() -> RenderQueue needs { std.tasks.Tasks } {
+    let width=std.tasks.Tasks.width()
+    render_queue(if width<=1 { 1u64 } else { std.num.min(width,8u64)*2 })
+}
+priv fn capture(mut s:Pending,w:Level,p:Player,number:u64) {
+    s.number=number; s.hero=p
+    s.world.x=w.x; s.world.y=w.y; s.world.yaw=w.yaw
+    s.world.rooms.clear(); s.world.rooms.append_copy(w.rooms)
+    s.world.things.clear(); s.world.things.append_copy(w.things)
+    s.world.shots.clear(); s.world.shots.append_copy(w.shots)
+}
+pub fn enqueue(mut q:RenderQueue,w:Level,p:Player,number:u64) {
+    let n=q.count
+    capture(mut q.items[n],w,p,number)
+    q.count+=1
+}
+priv fn draw_pending(mut s:Pending,geometry:Level,a:Art) {
+    render_scene(mut s.image,s.world,geometry,a,s.hero)
+    status_bar(mut s.image,a,s.hero)
+}
+pub fn render_pending(mut q:RenderQueue,geometry:Level,a:Art) needs { std.tasks.Tasks } {
+    let n=q.count
+    std.tasks.par_for_chunks_mut(mut q.items.slice_mut(0,n),1,|_i:u64,mut part:[Pending]| {
+        draw_pending(mut part[0],geometry,a)
+    })
+}

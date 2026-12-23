@@ -1,0 +1,47 @@
+namespace doomport
+
+test "offline snapshots preserve scene order, transient lights, sprites and partial tail" {
+    let a=Art { images:[],ids:Map.new(),rgb:Vec.filled<u32>(8192,0),sky:0 }
+    for i in 0..8192u64 { a.rgb[i]=(i*1057).to_u32() }
+    a.images.push(blank(1,1))
+    let pic=blank(64,64)
+    for i in 0..4096u64 { pic.data[i]=(i%251).to_u16() }
+    a.images.push(move pic)
+    let w=empty_level()
+    w.leaves.push(0); w.links.push([]); w.links[0].push(0)
+    w.sides.push(Side { sector:0,x:0.0,y:0.0,top:1,bottom:1,mid:1 })
+    w.rooms.push(Room { low:0.0,high:128.0,floor_pic:1,ceil_pic:0,light:190,group:0,special:0,target:128.0 })
+    w.lines.push(Edge { ax:120.0,ay:140.0,dx:0.0,dy: -280.0,front:0,back:NONE,len:280.0,flags:1,action:0,group:0 })
+    let mob=create_actor(3004,90.0,0.0,18.0,0,false,ActorClock { lastlook:0,tics:3,reaction:0 })
+    mob.pic=1; w.things.push(mob)
+    let p=player(0.0)
+    let batch=render_queue(4)
+    let reference:Vec<Frame>=[]
+    let checked:u64=0
+    provide { std.tasks.PoolTasks } {
+        for i in 0..7u64 {
+            w.rooms[0].light=180-20*i
+            w.rooms[0].low=i.to_f64()*2.0
+            w.things[0].y=i.to_f64()*7.0
+            w.yaw=i.to_f64()*0.1
+            p.pain=if i==3 { 2 } else { 0 }
+            let f=frame()
+            draw(mut f,w,a,p)
+            reference.push(move f)
+            enqueue(mut batch,w,p,i)
+            if i==3 || i==6 {
+                render_pending(mut batch,w,a)
+                let size=if i==3 { 4u64 } else { 3u64 }
+                assert batch.count==size
+                for k in 0..size {
+                    checked+=1
+                    let item=batch.items[k]
+                    assert item.number==i+1-size+k
+                    for j in 0..64000u64 { assert item.image.color[j]==reference[item.number].color[j] }
+                }
+                batch.count=0
+            }
+        }
+    }
+    assert checked==7 && batch.count==0
+}

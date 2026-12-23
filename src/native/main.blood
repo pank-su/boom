@@ -7,7 +7,10 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
         std.sys.Stdio.write_out("boom <IWAD> [E1M1|MAP01] [play|smoke|demo|bench|timedemo|trace|record|shot|menu|savetest|start|idle] [path]\n")?
         return 2
     }
-    let b=std.sys.Fs.read(args[0])?
+    // A trusted IWAD must remain unchanged for the lifetime of this view.
+    let archive=std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(args[0]))?
+    defer { let _=(try std.ReadMap.close(move archive)).ok() }
+    let b=archive.view_of()
     let d=directory(b)
     let current=if args.len()>1 { args[1].clone() } else if find(d,tag("E1M1"))<d.len() { "E1M1" } else { "MAP01" }
     let level=tag(current)
@@ -52,7 +55,6 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
         dump_start(world,p)?
         return 0
     }
-    let f=frame()
     if mode=="savetest" {
         if std.sys.Fs.exists("boom-save.json")? { return 12 }
         for i:u64 in 0..50 { step(mut world,mut p,art,16,0,104,i%16==0,false) }
@@ -63,10 +65,17 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
         std.sys.Stdio.write_out("Restored tic=${p.tic} hp=${p.hp} ammo=${p.bullets}\n")?
         return 0
     }
-    if mode=="menu" && path.len()>0 { draw(mut f,world,art,p); menu(mut f,art,0,0); dump(f,path)?; return 0 }
-    if mode=="shot" && path.len()>0 { draw(mut f,world,art,p); dump(f,path)?; return 0 }
-    provide { Sdl } {
+    provide { Sdl,std.tasks.PoolTasks } {
+        if (mode=="menu" || mode=="shot") && path.len()>0 {
+            let f=frame()
+            let view=render_bands()
+            draw_native(mut f,mut view,world,art,p)
+            if mode=="menu" { native_menu(mut f,mut view,art,0,0) }
+            dump(f,path)?
+            return 0
+        }
         if mode=="play" || mode=="smoke" {
+            let f=frame()
             loop {
                 let status=window_loop(mut world,mut p,mut f,art,b,d,mode=="smoke",tag(current))?
                 if status!=9 && !p.done { break status }
@@ -89,9 +98,9 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
                 init_lights(mut world,mut p.index)
             }
         }
-        else if replay && path.len()>0 { timedemo(mut world,mut p,mut f,art,external,mode=="trace")? }
-        else if replay { timedemo(mut world,mut p,mut f,art,b[builtin.pos..builtin.pos+builtin.size],mode=="trace")? }
-        else if mode=="demo" || mode=="bench" || (mode=="record" && path.len()>0) { playback(mut world,mut p,mut f,art,mode,path,b,d,level)? }
+        else if replay && path.len()>0 { timedemo(mut world,mut p,art,external,mode=="trace")? }
+        else if replay { timedemo(mut world,mut p,art,b[builtin.pos..builtin.pos+builtin.size],mode=="trace")? }
+        else if mode=="demo" || mode=="bench" || (mode=="record" && path.len()>0) { playback(mut world,mut p,art,mode,path,b,d,level)? }
         else { 2u8 }
     }
 }
@@ -102,10 +111,11 @@ pub fn dump(f:Frame,path:str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write(path,bytes)?
 }
 
-pub fn playback(mut w:Level,mut p:Player,mut f:Frame,a:Art,mode:str,path:str,b:[u8],d:[Lump],level:u64) -> u8 needs { Sdl,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+pub fn playback(mut w:Level,mut p:Player,a:Art,mode:str,path:str,b:[u8],d:[Lump],level:u64) -> u8 needs { Sdl,std.tasks.Tasks,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     let music=if mode=="record" { soundtrack(b,d,level) } else { mixer([]) }
     let soundbuf=std.bytes.Bytes.new()
     let start=Sdl.now()
+    let q=offline_queue()
     let check:u64=0
     let frames:u64=420
     for i in 0..frames {
@@ -113,10 +123,17 @@ pub fn playback(mut w:Level,mut p:Player,mut f:Frame,a:Art,mode:str,path:str,b:[
         let strafe:i64=if i>=352 && i<367 { 16 } else { 0 }
         let turn:i64=if i>=177 && i<187 { 448 } else if i>=226 && i<232 { 386 } else if i>=298 && i<343 { -532 } else { 0 }
         step(mut w,mut p,a,forward,strafe,turn,(i>=189 && i<282) || (i>=345 && i<395),i==112)
-        draw(mut f,w,a,p)
-        check=check.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()
+        enqueue(mut q,w,p,i)
+        if q.count==q.items.len() || i+1==frames {
+            render_pending(mut q,w,a)
+            for k in 0..q.count {
+                let item=q.items[k]
+                check=check.wrapping_mul(16777619)^item.image.color[(item.number*3571)%53760].to_u64()
+                if mode=="record" { dump(item.image,"$path/${item.number}.raw")? }
+            }
+            q.count=0
+        }
         if mode=="record" {
-            dump(f,"$path/$i.raw")?
             let pcm=sound_frame(mut music,b,d,p.sound)
             soundbuf.push_bytes(pcm)
         }
@@ -135,7 +152,7 @@ pub fn playback(mut w:Level,mut p:Player,mut f:Frame,a:Art,mode:str,path:str,b:[
 priv fn axis(plus:bool,minus:bool) -> f64 {
     if plus==minus { 0.0 } else if plus { 1.0 } else { -1.0 }
 }
-pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],smoke:bool,level:u64) -> u8 needs { Sdl,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],smoke:bool,level:u64) -> u8 needs { Sdl,std.tasks.Tasks,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     if Sdl.init(32)==0 { return 3 }
     defer { Sdl.quit() }
     let win=Sdl.window(c"BOOM  /  Blood",960,720,32)
@@ -157,6 +174,7 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
     let ev=Vec.filled<u64>(16,0)
     let held=Vec.filled<bool>(256,false)
     let frames:u64=0
+    let view=render_bands()
     let next=Sdl.now()
     let paused=false
     let selected:u64=0
@@ -223,9 +241,9 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
                 if Sdl.audio(stream,pcm,630)==0 { return 8 }
             }
         }
-        draw(mut f,w,a,p)
+        draw_native(mut f,mut view,w,a,p)
         if overlay { automap(mut f,w,zoom) }
-        if paused { menu(mut f,a,selected,now/1000000) }
+        if paused { native_menu(mut f,mut view,a,selected,now/1000000) }
         if Sdl.update(t,0,f.color,1280)==0 || Sdl.clear(r)==0 || Sdl.copy_pixels(r,t,0,0)==0 || Sdl.present(r)==0 { return 7 }
         frames+=1
         if smoke && frames==35 { break }

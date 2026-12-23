@@ -12,13 +12,19 @@ import tempfile
 import time
 
 
-def take_clip(wad, length=700):
+FIXTURES = {
+    'E1M6': '7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d',
+    'MAP03': 'a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b',
+}
+
+
+def take_clip(wad, length=700, level='E1M6'):
     if length not in (350, 700):
         raise ValueError('Expected 350 or 700 commands')
     end = 13+length*4
     b = wad.read_bytes()
-    if hashlib.sha256(b).hexdigest() != '7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d':
-        raise ValueError('Expected Freedoom 0.13.0 Phase 1')
+    if level not in FIXTURES or hashlib.sha256(b).hexdigest() != FIXTURES[level]:
+        raise ValueError(f'Expected the pinned Freedoom 0.13.0 IWAD for {level}')
     count, table = struct.unpack_from('<II', b, 4)
     for i in reversed(range(count)):
         pos, size, name = struct.unpack_from('<II8s', b, table+16*i)
@@ -45,18 +51,20 @@ def signature(name, code, log, length):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--commands', choices=(350, 700), default=350, type=int)
+    ap.add_argument('--level', choices=tuple(FIXTURES), default='E1M6')
     for param in ['wad', 'boom', 'doomgeneric', 'chocolate']:
         ap.add_argument(param, type=Path)
     args = ap.parse_args()
     wad = args.wad.resolve()
     length = args.commands
-    clip = take_clip(wad, length)
+    clip = take_clip(wad, length, args.level)
     switches = ['-iwad', str(wad), '-timedemo', 'clip', '-nosound', '-nogui', '-noblit', '-window', '-nomouse']
-    commands = {'BOOM': [args.boom.resolve(), wad, 'E1M6', 'timedemo', 'clip.lmp'],
+    commands = {'BOOM': [args.boom.resolve(), wad, args.level, 'timedemo', 'clip.lmp'],
                 'doomgeneric': [args.doomgeneric.resolve(), *switches],
                 'Chocolate Doom': [args.chocolate.resolve(), *switches]}
     ns = {name: [] for name in commands}
     signatures = set()
+    loop_ns = []
     names = list(commands)
     with tempfile.TemporaryDirectory() as d:
         for name in names:
@@ -76,17 +84,21 @@ def main():
                 result = signature(name, p.returncode, log, length)
                 if result is not None:
                     signatures.add(result)
+                    if iteration:
+                        loop_ns.append(int(re.search(r'^frames=[0-9]+ ns=([0-9]+) ', log, re.M)[1]))
                 if iteration:
                     ns[name].append(elapsed)
             names = names[1:]+names[:1]
     if len(signatures) != 1:
         raise RuntimeError('Unstable BOOM checksum')
     checksum, moving, health = signatures.pop()
-    print(json.dumps({'level':'E1M6','commands':length,'warmups':1,'runs':9,
+    print(json.dumps({'level':args.level,'wad_sha256':FIXTURES[args.level],
+        'commands':length,'warmups':1,'runs':9,
         'metric':'process wall clock, including startup and shutdown; no screen wipe',
         'clip_sha256':hashlib.sha256(clip).hexdigest(),'boom_checksum':checksum,
         'boom_moving':moving, 'boom_hp':health,
         'binary_sha256':{k:hashlib.sha256(v[0].read_bytes()).hexdigest() for k,v in commands.items()},
+        'boom_loop_ns':loop_ns,
         'wall_ns':ns,'median_ms':{k:round(statistics.median(v)/1e6,3) for k,v in ns.items()},
         'commands_per_second':{k:round(length*1e9/statistics.median(v),1) for k,v in ns.items()}},indent=2))
 

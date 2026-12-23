@@ -1,9 +1,21 @@
 """A shorter live prefix may not relax the timedemo success checks."""
 import unittest
-from run import signature
+from run import signature, take_clip
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 class Prefix(unittest.TestCase):
+    def test_level_and_command_count_are_pinned(self):
+        with TemporaryDirectory() as d:
+            bad = Path(d)/'freedoom2.wad'
+            bad.write_bytes(b'not an IWAD')
+            for level in ('E1M6', 'MAP03', 'MAP01'):
+                with self.subTest(level=level), self.assertRaises(ValueError):
+                    take_clip(bad, 350, level)
+            with self.assertRaisesRegex(ValueError, '350 or 700'):
+                take_clip(bad, 351, 'MAP03')
+
     def test_exact_live_interval(self):
         log = 'frames=350 ns=10 checksum=924 moving=270 simulated=350 kills=1 hp=75 secrets=0\n'
         self.assertEqual(signature('BOOM', 0, log, 350), ('924', 270, 75))

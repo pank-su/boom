@@ -1,0 +1,55 @@
+// GPL-2.0-or-later. Persistent disjoint targets for the native CPU renderer.
+namespace doomport
+
+@derive(Eq)
+pub struct HudKey {
+    hp:i64,armor:i64,bullets:i64,shells:i64,rockets:i64,cells:i64,
+    keys:u64,owned:u64,weapon:u64,pack:bool,pain:bool,invul:bool,down:bool
+}
+pub fn hud_key(p:Player) -> HudKey {
+    HudKey { hp:p.hp,armor:p.armor,bullets:p.bullets,shells:p.shells,rockets:p.rockets,cells:p.cells,
+        keys:p.keys,owned:p.owned,weapon:p.weapon,pack:p.pack,pain:p.pain>0,invul:p.invul>0,down:p.pose.down }
+}
+// Created once per level and bound to its output frame. Only the menu writes
+// over the HUD between frames; invalidate the key when it does.
+pub struct NativeView { bands:Vec<Frame>, last:Option<HudKey> }
+pub fn render_bands() -> NativeView {
+    let bands:Vec<Frame>=[]
+    for i in 0..8u64 { bands.push(viewport(i*2,2)) }
+    NativeView { bands:move bands,last:.None }
+}
+
+// Only the colour image crosses the join. Depth tests finish inside each band;
+// the HUD starts a new depth layer and the SDL host consumes only final pixels.
+pub fn draw_native(mut f:Frame,mut view:NativeView,w:Level,a:Art,p:Player) needs { std.tasks.Tasks } {
+    if std.tasks.Tasks.width()<=1 {
+        draw(mut f,w,a,p)
+        view.last=.None
+        return
+    }
+    draw_bands(mut f,mut view.bands,w,a,p)
+    let key=hud_key(p)
+    if view.last is .Some(old) { if key==old { return } }
+    status_bar(mut f,a,p)
+    view.last=.Some(move key)
+}
+
+pub fn native_menu(mut f:Frame,mut view:NativeView,a:Art,selected:u64,clock:u64) {
+    menu(mut f,a,selected,clock)
+    view.last=.None
+}
+
+priv fn draw_bands(mut f:Frame,mut bands:Vec<Frame>,w:Level,a:Art,p:Player) needs { std.tasks.Tasks } {
+    let n=bands.len()
+    std.tasks.par_for_chunks_mut(mut bands.slice_mut(0,n),1,|_i:u64,mut part:[Frame]| {
+        scene(mut part[0],w,a,p)
+    })
+    for band in bands {
+        let pitch=band.pitch
+        for y in 0..168u64 {
+            let begin=y*320+band.origin
+            let src=y*pitch
+            let _=std.slice.copy_from(mut f.color.slice_mut(begin,begin+pitch),band.color[src..src+pitch])
+        }
+    }
+}

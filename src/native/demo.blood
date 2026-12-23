@@ -7,9 +7,10 @@ pub fn read_cmd(b:[u8],i:u64) -> Option<Command> {
     if i+4>b.len() || b[i]==128 { return .None }
     .Some(Command { forward:signed_byte(b[i]),strafe:signed_byte(b[i+1]),turn:signed_byte(b[i+2]),buttons:b[i+3] })
 }
-pub fn timedemo(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],trace:bool) -> u8 needs { Sdl,std.sys.Stdio } fails { std.sys.IoError } {
+pub fn timedemo(mut w:Level,mut p:Player,a:Art,b:[u8],trace:bool) -> u8 needs { Sdl,std.tasks.Tasks,std.sys.Stdio } fails { std.sys.IoError } {
     if b.len()<14 || b[0]!=109 || b[9]!=1 || b[10]!=0 || b[11]!=0 || b[12]!=0 || b[b.len()-1]!=128 || (b.len()-14)%4!=0 { return 2 }
     let start=Sdl.now()
+    let q=offline_queue()
     let i:u64=13
     let sum:u64=0
     let moving:u64=0
@@ -29,9 +30,16 @@ pub fn timedemo(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],trace:bool) ->
             let y=(w.y*65536.0).round().to_i64()
             std.sys.Stdio.write_out("TRACE ${(i-13)/4} $x $y ${body.z} ${body.mx} ${body.my} ${body.mz} ${body.angle*65536} ${p.hp} ${p.index} ${body.ground} ${p.weapon-1}\n")?
         }
-        draw(mut f,w,a,p)
-        sum=sum.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()
+        enqueue(mut q,w,p,i)
         i+=4
+        if q.count==q.items.len() || i==b.len()-1 {
+            render_pending(mut q,w,a)
+            for k in 0..q.count {
+                let item=q.items[k]
+                sum=sum.wrapping_mul(16777619)^item.image.color[(item.number*3571)%53760].to_u64()
+            }
+            q.count=0
+        }
     }
     let elapsed=Sdl.now()-start
     if i!=b.len()-1 { return 2 }

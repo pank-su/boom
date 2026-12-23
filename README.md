@@ -8,6 +8,12 @@
 
 BOOM is a playable single-player alpha. It runs both Freedoom campaigns but does not yet reproduce every DOOM rule. It is unrelated to TeamTNT’s Boom and does not implement Boom extensions.
 
+## Native rendering
+
+On an eight-core M1 Pro, BOOM completed two 350-command **offline** replays in 48.712 ms (E1M6) and 38.526 ms (MAP03), ahead of the tested doomgeneric and Chocolate Doom builds. This measures throughput, not input latency. With one frame at a time, Chocolate Doom was faster on MAP03. [Raw timings, controls and limitations](bench/README.md).
+
+Interactive SDL3 play splits the current frame into eight bands. Offline playback and recording render up to 16 independent snapshots in parallel, then consume them in order. Blood's task pool handles both paths. Simulation and random draws stay sequential. The browser uses a single viewport without a worker pool.
+
 ## Play
 
 Select a campaign, map and skill, then press **Start game**. Each campaign downloads about 10 MB on first use. Your browser runs the simulation, software renderer and mixer locally. No account, plugin or commercial game data is required.
@@ -38,7 +44,7 @@ sh build.sh
 ./boom /path/to/freedoom2.wad MAP01
 ```
 
-Extract [Freedoom 0.13.0](https://github.com/freedoom/freedoom/releases/tag/v0.13.0) and substitute either IWAD path. With no map argument, BOOM chooses E1M1 or MAP01. Only use trusted classic IWADs. The loader is not designed for hostile input. Commercial IWADs are untested. No IWAD is tracked in Git.
+Extract [Freedoom 0.13.0](https://github.com/freedoom/freedoom/releases/tag/v0.13.0) and substitute either IWAD path. With no map argument, BOOM chooses E1M1 or MAP01. Only use trusted classic IWADs. Native BOOM memory-maps the file: do not modify or truncate it while the game is running. Keep output files separate from the IWAD. The loader is not designed for hostile input. Commercial IWADs are untested. No IWAD is tracked in Git.
 
 ## Build the web version
 

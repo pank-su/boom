@@ -1,0 +1,625 @@
+{
+  "tree": "6fbe388996b703fda948c1e47bf5f426651639cb",
+  "host": "Apple M1 Pro, 8 cores, macOS 26.3 arm64",
+  "build": "Blood 0.0.19 --release --opt 3, BLOOD_THREADS unset",
+  "fixture": "Freedoom 0.13.0 DEMO1, 350 commands; different engines do not produce identical game states",
+  "metric": "Pooled process wall-clock medians; not interactive FPS",
+  "offline": {
+    "E1M6": {
+      "samples_per_engine": 27,
+      "pooled_median_ms": {
+        "BOOM": 48.712,
+        "doomgeneric": 97.038,
+        "Chocolate Doom": 72.258
+      },
+      "runs": [
+        {
+          "level": "E1M6",
+          "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+          "commands": 350,
+          "warmups": 1,
+          "runs": 9,
+          "metric": "process wall clock, including startup and shutdown; no screen wipe",
+          "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+          "boom_checksum": "902498474918615363",
+          "boom_moving": 321,
+          "boom_hp": 64,
+          "binary_sha256": {
+            "BOOM": "44f3704e76e4385d54669f39b31424f4772ba2dbc108ab372746fe41810b829a",
+            "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+            "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+          },
+          "boom_loop_ns": [
+            35506083,
+            34901334,
+            33776459,
+            34539000,
+            33862000,
+            34889459,
+            35208791,
+            35368500,
+            34883875
+          ],
+          "wall_ns": {
+            "BOOM": [
+              48972791,
+              48676750,
+              49324459,
+              48214375,
+              47763541,
+              48829708,
+              48714625,
+              49153875,
+              49788041
+            ],
+            "doomgeneric": [
+              97364750,
+              97626708,
+              97459875,
+              96538959,
+              96999667,
+              97314333,
+              96749250,
+              98050375,
+              96241458
+            ],
+            "Chocolate Doom": [
+              72093417,
+              72753750,
+              71607458,
+              71714583,
+              72195125,
+              74980792,
+              71901708,
+              73700625,
+              73214375
+            ]
+          },
+          "median_ms": {
+            "BOOM": 48.83,
+            "doomgeneric": 97.314,
+            "Chocolate Doom": 72.195
+          },
+          "commands_per_second": {
+            "BOOM": 7167.8,
+            "doomgeneric": 3596.6,
+            "Chocolate Doom": 4848.0
+          }
+        },
+        {
+          "level": "E1M6",
+          "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+          "commands": 350,
+          "warmups": 1,
+          "runs": 9,
+          "metric": "process wall clock, including startup and shutdown; no screen wipe",
+          "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+          "boom_checksum": "902498474918615363",
+          "boom_moving": 321,
+          "boom_hp": 64,
+          "binary_sha256": {
+            "BOOM": "44f3704e76e4385d54669f39b31424f4772ba2dbc108ab372746fe41810b829a",
+            "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+            "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+          },
+          "boom_loop_ns": [
+            34302666,
+            34617209,
+            35247375,
+            34617417,
+            35917291,
+            34311500,
+            35010875,
+            34309917,
+            34335375
+          ],
+          "wall_ns": {
+            "BOOM": [
+              48077666,
+              48220667,
+              48718792,
+              48312584,
+              49525500,
+              47678416,
+              48570833,
+              47688250,
+              47351000
+            ],
+            "doomgeneric": [
+              96465500,
+              97039958,
+              96441458,
+              96854125,
+              97070541,
+              96234584,
+              96527791,
+              97228583,
+              97032667
+            ],
+            "Chocolate Doom": [
+              71935334,
+              71634667,
+              74393417,
+              71792875,
+              73167750,
+              72153792,
+              73173375,
+              71647834,
+              72218667
+            ]
+          },
+          "median_ms": {
+            "BOOM": 48.221,
+            "doomgeneric": 96.854,
+            "Chocolate Doom": 72.154
+          },
+          "commands_per_second": {
+            "BOOM": 7258.3,
+            "doomgeneric": 3613.7,
+            "Chocolate Doom": 4850.7
+          }
+        },
+        {
+          "level": "E1M6",
+          "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+          "commands": 350,
+          "warmups": 1,
+          "runs": 9,
+          "metric": "process wall clock, including startup and shutdown; no screen wipe",
+          "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+          "boom_checksum": "902498474918615363",
+          "boom_moving": 321,
+          "boom_hp": 64,
+          "binary_sha256": {
+            "BOOM": "44f3704e76e4385d54669f39b31424f4772ba2dbc108ab372746fe41810b829a",
+            "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+            "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+          },
+          "boom_loop_ns": [
+            35498625,
+            34377916,
+            35203291,
+            33683166,
+            35443250,
+            35380500,
+            35397250,
+            34781584,
+            36277709
+          ],
+          "wall_ns": {
+            "BOOM": [
+              49147250,
+              48066000,
+              48901750,
+              47122833,
+              48712250,
+              49149625,
+              48911000,
+              48002708,
+              49834250
+            ],
+            "doomgeneric": [
+              98046250,
+              96415208,
+              97696333,
+              96943334,
+              98006292,
+              97297334,
+              97347417,
+              96843000,
+              97037792
+            ],
+            "Chocolate Doom": [
+              74076166,
+              73310667,
+              71614875,
+              73487375,
+              73689166,
+              72024833,
+              72428916,
+              72258333,
+              72683166
+            ]
+          },
+          "median_ms": {
+            "BOOM": 48.902,
+            "doomgeneric": 97.297,
+            "Chocolate Doom": 72.683
+          },
+          "commands_per_second": {
+            "BOOM": 7157.2,
+            "doomgeneric": 3597.2,
+            "Chocolate Doom": 4815.4
+          }
+        }
+      ]
+    },
+    "MAP03": {
+      "samples_per_engine": 27,
+      "pooled_median_ms": {
+        "BOOM": 38.526,
+        "doomgeneric": 69.506,
+        "Chocolate Doom": 47.325
+      },
+      "runs": [
+        {
+          "level": "MAP03",
+          "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+          "commands": 350,
+          "warmups": 1,
+          "runs": 9,
+          "metric": "process wall clock, including startup and shutdown; no screen wipe",
+          "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+          "boom_checksum": "3077442607361159578",
+          "boom_moving": 329,
+          "boom_hp": 108,
+          "binary_sha256": {
+            "BOOM": "44f3704e76e4385d54669f39b31424f4772ba2dbc108ab372746fe41810b829a",
+            "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+            "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+          },
+          "boom_loop_ns": [
+            29927250,
+            25835416,
+            24725625,
+            24782708,
+            28016708,
+            25046166,
+            25141916,
+            24773208,
+            25516833
+          ],
+          "wall_ns": {
+            "BOOM": [
+              43122750,
+              39374834,
+              38298541,
+              38018583,
+              41613083,
+              38293167,
+              39637041,
+              38469834,
+              38525750
+            ],
+            "doomgeneric": [
+              69842791,
+              69877625,
+              69427500,
+              69732417,
+              69087542,
+              69427000,
+              70060458,
+              69822000,
+              69895541
+            ],
+            "Chocolate Doom": [
+              48157459,
+              47961958,
+              46899833,
+              47306875,
+              46951500,
+              47717125,
+              47325333,
+              48560875,
+              47325458
+            ]
+          },
+          "median_ms": {
+            "BOOM": 38.526,
+            "doomgeneric": 69.822,
+            "Chocolate Doom": 47.325
+          },
+          "commands_per_second": {
+            "BOOM": 9084.8,
+            "doomgeneric": 5012.7,
+            "Chocolate Doom": 7395.6
+          }
+        },
+        {
+          "level": "MAP03",
+          "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+          "commands": 350,
+          "warmups": 1,
+          "runs": 9,
+          "metric": "process wall clock, including startup and shutdown; no screen wipe",
+          "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+          "boom_checksum": "3077442607361159578",
+          "boom_moving": 329,
+          "boom_hp": 108,
+          "binary_sha256": {
+            "BOOM": "44f3704e76e4385d54669f39b31424f4772ba2dbc108ab372746fe41810b829a",
+            "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+            "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+          },
+          "boom_loop_ns": [
+            24594375,
+            24835959,
+            24967208,
+            25928833,
+            24966625,
+            24787708,
+            25074083,
+            24503458,
+            24544750
+          ],
+          "wall_ns": {
+            "BOOM": [
+              37940667,
+              38550625,
+              38751542,
+              39691542,
+              38581833,
+              38567833,
+              38524833,
+              38250750,
+              37892875
+            ],
+            "doomgeneric": [
+              69454542,
+              68796958,
+              69162750,
+              68771375,
+              69080709,
+              69506292,
+              69089541,
+              69398459,
+              69684709
+            ],
+            "Chocolate Doom": [
+              46983917,
+              47518250,
+              47375709,
+              46752167,
+              47796750,
+              48474416,
+              46358667,
+              46830416,
+              46554666
+            ]
+          },
+          "median_ms": {
+            "BOOM": 38.551,
+            "doomgeneric": 69.163,
+            "Chocolate Doom": 46.984
+          },
+          "commands_per_second": {
+            "BOOM": 9079.0,
+            "doomgeneric": 5060.5,
+            "Chocolate Doom": 7449.4
+          }
+        },
+        {
+          "level": "MAP03",
+          "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+          "commands": 350,
+          "warmups": 1,
+          "runs": 9,
+          "metric": "process wall clock, including startup and shutdown; no screen wipe",
+          "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+          "boom_checksum": "3077442607361159578",
+          "boom_moving": 329,
+          "boom_hp": 108,
+          "binary_sha256": {
+            "BOOM": "44f3704e76e4385d54669f39b31424f4772ba2dbc108ab372746fe41810b829a",
+            "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+            "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+          },
+          "boom_loop_ns": [
+            24716583,
+            25467833,
+            24104666,
+            25273916,
+            24558875,
+            24897166,
+            25373000,
+            25091833,
+            24578791
+          ],
+          "wall_ns": {
+            "BOOM": [
+              38134708,
+              39175458,
+              37449042,
+              38472916,
+              37917792,
+              38634334,
+              38552875,
+              38755791,
+              38001416
+            ],
+            "doomgeneric": [
+              69420042,
+              69079875,
+              69831667,
+              69748916,
+              69958042,
+              69700125,
+              69560041,
+              69446083,
+              69733708
+            ],
+            "Chocolate Doom": [
+              47006125,
+              47591083,
+              47337500,
+              46559000,
+              50228917,
+              47226125,
+              47108834,
+              46582291,
+              48257000
+            ]
+          },
+          "median_ms": {
+            "BOOM": 38.473,
+            "doomgeneric": 69.7,
+            "Chocolate Doom": 47.226
+          },
+          "commands_per_second": {
+            "BOOM": 9097.3,
+            "doomgeneric": 5021.5,
+            "Chocolate Doom": 7411.2
+          }
+        }
+      ]
+    }
+  },
+  "immediate_probe": {
+    "method": "Separate build using draw_native for each individual tic. Apply the unified diff to the frozen tree. No SDL presentation. Not included in pooled medians.",
+    "diff": "--- a/src/native/demo.blood\n+++ b/src/native/demo.blood\n@@ -10,7 +10,8 @@\n pub fn timedemo(mut w:Level,mut p:Player,a:Art,b:[u8],trace:bool) -> u8 needs { Sdl,std.tasks.Tasks,std.sys.Stdio } fails { std.sys.IoError } {\n     if b.len()<14 || b[0]!=109 || b[9]!=1 || b[10]!=0 || b[11]!=0 || b[12]!=0 || b[b.len()-1]!=128 || (b.len()-14)%4!=0 { return 2 }\n     let start=Sdl.now()\n-    let q=offline_queue()\n+    let f=frame()\n+    let view=render_bands()\n     let i:u64=13\n     let sum:u64=0\n     let moving:u64=0\n@@ -30,16 +31,9 @@\n             let y=(w.y*65536.0).round().to_i64()\n             std.sys.Stdio.write_out(\"TRACE ${(i-13)/4} $x $y ${body.z} ${body.mx} ${body.my} ${body.mz} ${body.angle*65536} ${p.hp} ${p.index} ${body.ground} ${p.weapon-1}\\n\")?\n         }\n-        enqueue(mut q,w,p,i)\n+        draw_native(mut f,mut view,w,a,p)\n+        sum=sum.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()\n         i+=4\n-        if q.count==q.items.len() || i==b.len()-1 {\n-            render_pending(mut q,w,a)\n-            for k in 0..q.count {\n-                let item=q.items[k]\n-                sum=sum.wrapping_mul(16777619)^item.image.color[(item.number*3571)%53760].to_u64()\n-            }\n-            q.count=0\n-        }\n     }\n     let elapsed=Sdl.now()-start\n     if i!=b.len()-1 { return 2 }\n",
+    "runs": {
+      "E1M6": {
+        "level": "E1M6",
+        "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+        "commands": 350,
+        "warmups": 1,
+        "runs": 9,
+        "metric": "process wall clock, including startup and shutdown; no screen wipe",
+        "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+        "boom_checksum": "902498474918615363",
+        "boom_moving": 321,
+        "boom_hp": 64,
+        "binary_sha256": {
+          "BOOM": "2f5bd2021841eb0b8115b94f08c45c780b91585120949c73b0d06bfd38942585",
+          "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+          "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+        },
+        "boom_loop_ns": [
+          55694375,
+          55247166,
+          54692125,
+          54303125,
+          56225916,
+          55649541,
+          58995458,
+          56364625,
+          56468875
+        ],
+        "wall_ns": {
+          "BOOM": [
+            69069333,
+            68226458,
+            68017750,
+            67601708,
+            69812333,
+            69345958,
+            72154917,
+            69680125,
+            70835041
+          ],
+          "doomgeneric": [
+            97743916,
+            96476833,
+            97538750,
+            97538291,
+            97216625,
+            96602083,
+            97125875,
+            97611333,
+            97974958
+          ],
+          "Chocolate Doom": [
+            72858041,
+            72868917,
+            71960792,
+            71528750,
+            73282166,
+            72174833,
+            79856625,
+            71886542,
+            72782208
+          ]
+        },
+        "median_ms": {
+          "BOOM": 69.346,
+          "doomgeneric": 97.538,
+          "Chocolate Doom": 72.782
+        },
+        "commands_per_second": {
+          "BOOM": 5047.2,
+          "doomgeneric": 3588.3,
+          "Chocolate Doom": 4808.9
+        }
+      },
+      "MAP03": {
+        "level": "MAP03",
+        "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+        "commands": 350,
+        "warmups": 1,
+        "runs": 9,
+        "metric": "process wall clock, including startup and shutdown; no screen wipe",
+        "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+        "boom_checksum": "3077442607361159578",
+        "boom_moving": 329,
+        "boom_hp": 108,
+        "binary_sha256": {
+          "BOOM": "2f5bd2021841eb0b8115b94f08c45c780b91585120949c73b0d06bfd38942585",
+          "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+          "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+        },
+        "boom_loop_ns": [
+          44910583,
+          44392375,
+          43560583,
+          45274291,
+          43459500,
+          44789958,
+          43871375,
+          43714166,
+          43710083
+        ],
+        "wall_ns": {
+          "BOOM": [
+            58376333,
+            57602042,
+            58523125,
+            59005542,
+            56712834,
+            57808292,
+            57664167,
+            56709709,
+            56951208
+          ],
+          "doomgeneric": [
+            70735125,
+            70163834,
+            69402375,
+            69790250,
+            69390166,
+            68818875,
+            69227000,
+            70415334,
+            69466750
+          ],
+          "Chocolate Doom": [
+            47597500,
+            50212208,
+            48266000,
+            47189708,
+            48001791,
+            48203042,
+            47148500,
+            47355375,
+            52947375
+          ]
+        },
+        "median_ms": {
+          "BOOM": 57.664,
+          "doomgeneric": 69.467,
+          "Chocolate Doom": 48.002
+        },
+        "commands_per_second": {
+          "BOOM": 6069.6,
+          "doomgeneric": 5038.4,
+          "Chocolate Doom": 7291.4
+        }
+      }
+    }
+  },
+  "frame_streams": {
+    "method": "Instrumented before and after builds. SHA-256 of concatenated little-endian 320x200x4 raw frames in command order, 350 per map. Compared byte-for-byte; frame export disabled for timings.",
+    "baseline_commit": "6389b04bc3ba6bc3240d5b240ba64cc7c2fd5a59",
+    "E1M6": "c3e5fa5db7796d4f96054064ae5861bc2445341dff12d524addc6591d05f4508",
+    "MAP03": "773b1e0b3b0da4317c5575360be07f0c91296e5ee588e3c4f7b1db45996b6ffe"
+  }
+}

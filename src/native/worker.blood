@@ -97,7 +97,17 @@ pub fn draw_live(mut f:Frame,mut view:NativeView,team:[Lane],w:Level,a:Art,p:Pla
     }
     scene(mut view.bands[0],w,a,p)
     merge_band(mut f,view.bands[0])
-    for j in 0..team.len() { finish(mut f,team[j].task,team[j].state,team[j].done) }
+    // Merge completed lanes before waiting on a slower one. HUD comes last.
+    let waiting:u64=0
+    for j in 0..team.len() {
+        if team[j].state.load(.Acquire)==DRAWING { waiting=waiting|(1u64<<j) }
+        else { finish(mut f,team[j].task,team[j].state,team[j].done) }
+    }
+    while waiting!=0 {
+        let j=waiting.trailing_zeros()
+        finish(mut f,team[j].task,team[j].state,team[j].done)
+        waiting=waiting&(waiting-1)
+    }
     draw_hud(mut f,mut view,a,p)
 }
 

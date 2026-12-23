@@ -13,13 +13,16 @@ pub fn native_patch(mut f:Frame,img:Image,rgb:[u32],x:i64,y:i64,dist:f64,k:u64) 
     let y0=bound(y,0,limit)
     let y1=bound(y+img.h.to_i64(),0,limit)
     if x0>=x1 || y0>=y1 { return }
+    let last=y1*f.pitch
+    let pixels=f.color.slice_mut(0,last)
+    let depths=f.depth.slice_mut(0,last)
     let source=(y0.to_i64()-y).to_u64()*img.w+(x0.to_i64()-x).to_u64()
     let dest=y0*f.pitch+x0
     for j in y0..y1 {
         for i in 0..x1-x0 {
             let c=img.data[source+i].to_u64()
             let p=dest+i
-            if c!=256 && dist<f.depth[p] { f.color[p]=rgb[k+c]; f.depth[p]=dist }
+            if c!=256 && dist<depths[p] { pixels[p]=rgb[k+c]; depths[p]=dist }
         }
         source+=img.w; dest+=f.pitch
     }
@@ -37,13 +40,16 @@ pub fn blit(mut f:Frame,img:Image,rgb:[u32],x:i64,y:i64,width:i64,height:i64,dis
     let y0=bound(y,0,limit)
     let y1=bound(y+height,0,limit)
     if x0>=x1 || y0>=y1 { return }
+    let last=y1*f.pitch
+    let pixels=f.color.slice_mut(0,last)
+    let depths=f.depth.slice_mut(0,last)
     for j in y0..y1 {
         let row_start=(j.to_i64()-y).to_u64()*img.h/height.to_u64()*img.w
         for i in x0..x1 {
             let p=j*f.pitch+i
-            if dist>=f.depth[p] { continue }
+            if dist>=depths[p] { continue }
             let c=img.data[row_start+(i.to_i64()-x).to_u64()*img.w/width.to_u64()].to_u64()
-            if c!=256 { f.color[p]=rgb[k+c]; f.depth[p]=dist }
+            if c!=256 { pixels[p]=rgb[k+c]; depths[p]=dist }
         }
     }
 }
@@ -140,24 +146,29 @@ pub fn render_scene(mut f:Frame,w:Level,geometry:Level,a:Art,p:Player) {
             blit(mut f,s,a.rgb,gx-s.left-origin,gy-s.top,s.w.to_i64(),s.h.to_i64(),-0.5,0)
         }
     }
+    if p.pain==0 && p.hp!=0 && p.bonus==0 && p.invul==0 && p.visor==0 && p.suit==0 { return }
+    let pixels=f.color.slice_mut(0,f.pitch*168)
     if p.pain>0 || p.hp==0 || p.bonus>0 {
         let tint:u32=if p.pain>0 || p.hp==0 { 0x700000 } else { 0x645010 }
-        for i:u64 in 0..f.pitch*168 { f.color[i]=((f.color[i]>>1)&0x7f7f7f)+tint }
+        for i:u64 in 0..f.pitch*168 { pixels[i]=((pixels[i]>>1)&0x7f7f7f)+tint }
     }
     if p.invul>0 || p.visor>0 || p.suit>0 {
         for i:u64 in 0..f.pitch*168 {
-            let c=f.color[i]
-            if p.invul>0 { f.color[i]=0xffffff^c }
-            else if p.visor>0 { f.color[i]=((c>>1)&0x7f7f7f)+0x707070 }
-            else { f.color[i]=((c>>1)&0x7f7f7f)+0x206020 }
+            let c=pixels[i]
+            if p.invul>0 { pixels[i]=0xffffff^c }
+            else if p.visor>0 { pixels[i]=((c>>1)&0x7f7f7f)+0x707070 }
+            else { pixels[i]=((c>>1)&0x7f7f7f)+0x206020 }
         }
     }
 }
 pub fn status_bar(mut f:Frame,a:Art,p:Player) {
     let selected=weapon(p.weapon)
-    for i:u64 in 53760..64000 { f.color[i]=0; f.depth[i]=1000.0 }
+    let bg=f.color.slice_mut(53760,64000)
+    let z=f.depth.slice_mut(53760,64000)
+    for i:u64 in 0..10240 { bg[i]=0; z[i]=1000.0 }
     hud(mut f,a,tag("STBAR"),0,168)
-    for i:u64 in 53760..64000 { f.depth[i]=0.0 }
+    let reset=f.depth.slice_mut(53760,64000)
+    for i:u64 in 0..10240 { reset[i]=0.0 }
     hud(mut f,a,tag("STARMS"),104,168)
     let tier=std.num.clamp((100-p.hp)/20,0i64,4i64).to_u64()
     let face=if p.hp==0 { tag("STFDEAD0") } else if p.invul>0 { tag("STFGOD0") }

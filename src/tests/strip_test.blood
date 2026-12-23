@@ -1,0 +1,54 @@
+namespace doomport
+
+test "borrowed column buffers keep clipped pixels and depth in their own tile" {
+    let a=Art { images:[],ids:Map.new(),rgb:Vec.filled<u32>(8192,0),sky:1 }
+    for i in 0..8192u64 { a.rgb[i]=i.to_u32() }
+    let img=blank(64,64)
+    for i in 0..4096u64 { img.data[i]=(i%251).to_u16() }
+    a.images.push(move img)
+    let r=Ray { x: -33.125,y:108.0,vx: -0.7,vy:0.811,eye:42.0,col:24,sky_x:0.0 }
+    for pitch in [40u64,60,80,320] {
+        let colors=Vec.filled<u32>(pitch*168,0xff0000)
+        let depths=Vec.filled<f64>(pitch*168, -1.0)
+        plane_into(mut colors.slice_mut(0,pitch*168),mut depths.slice_mut(0,pitch*168),pitch,a,r,8,163, -4.25,0,115,[],0,false)
+        for i in 0..168u64 {
+            let j=i*pitch+24
+            assert colors[j-1]==0xff0000 && depths[j+1]== -1.0
+            if i>=8 && i<163 {
+                let t=((r.eye+4.25)*176.0/(i.to_f64()-83.5)).abs()
+                let tc=tile64(r.x+t*r.vx)+64*tile64(-r.y-t*r.vy)
+                let k=std.num.min(31u64,14+(t/88.0).to_u64())
+                assert depths[j]==t && colors[j]==(k*256+tc%251).to_u32()
+            } else { assert colors[j]==0xff0000 && depths[j]== -1.0 }
+        }
+    }
+}
+
+test "unchanged portal heights do not need a second projection" {
+    for t in [0.05f64,0.5,26.0,198.0,3010.0] {
+        for high in [12.0f64,48.0,128.0] {
+            for low in [-8.0f64,0.0,20.0,44.0] {
+                for h in [48.0f64,72.0,128.0] {
+                    for l in [0.0f64,16.0,44.0] {
+                        let top=bound(row(h,41.25,t),9,159)
+                        let bot=bound(row(l,41.25,t),top,159)
+                        let (lo,hi)=portal_rows(h,l,high,low,41.25,t,top,bot)
+                        assert lo==bound(row(high,41.25,t),top,bot)
+                        assert hi==bound(row(low,41.25,t),lo,bot)
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "shared plane rows preserve the exact distance and shade at the horizon" {
+    let rows=Vec.filled<PlaneRow>(168,PlaneRow { distance:0.0,fade:0 })
+    for h in [-421.5f64,0.0,7145.25,9271.33] {
+        prepare_rows(mut rows.slice_mut(0,168),h)
+        for i in 0..168u64 {
+            let t=(h/(i.to_f64()-83.5)).abs()
+            assert rows[i].distance==t && rows[i].fade==(t/88.0).to_u64()
+        }
+    }
+}

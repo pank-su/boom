@@ -11,6 +11,8 @@ pub fn timedemo(mut w:Level,mut p:Player,a:Art,b:[u8],trace:bool,immediate:bool,
     if b.len()<14 || b[0]!=109 || b[9]!=1 || b[10]!=0 || b[11]!=0 || b[12]!=0 || b[b.len()-1]!=128 || (b.len()-14)%4!=0 { return 2 }
     let start=Sdl.now()
     let q=if immediate { RenderQueue { items:[],count:0 } } else { offline_queue() }
+    let first_view:u64=0
+    let last_view:u64=0
     let joined:u64=0
     let i:u64=13
     let sum:u64=0
@@ -33,6 +35,8 @@ pub fn timedemo(mut w:Level,mut p:Player,a:Art,b:[u8],trace:bool,immediate:bool,
         }
         if immediate {
             draw_live(mut f,mut view,team,w,a,p)
+            last_view=std.perf.now_ns()
+            if joined==0 { first_view=last_view }
             joined+=1
             sum=sum.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()
             i+=4
@@ -51,7 +55,10 @@ pub fn timedemo(mut w:Level,mut p:Player,a:Art,b:[u8],trace:bool,immediate:bool,
     }
     let elapsed=Sdl.now()-start
     if i!=b.len()-1 { return 2 }
-    if immediate { std.sys.Stdio.write_out("immediate_frames=$joined\n")? }
+    if immediate {
+        std.sys.Stdio.write_out("immediate_frames=$joined\n")?
+        if joined>1 { std.sys.Stdio.write_out("FRAME_WINDOW $joined ${joined-1} ${last_view-first_view}\n")? }
+    }
     std.sys.Stdio.write_out("frames=${(i-13)/4} ns=$elapsed checksum=$sum moving=$moving simulated=${p.tic} kills=${p.kills} hp=${p.hp} secrets=${w.found.len()}\n")?
     0
 }

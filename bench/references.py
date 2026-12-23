@@ -25,14 +25,14 @@ def count_views(root, tag):
     # TryRunTics precedes the normal display loop in both ports. Draw that
     # first tic after graphics initialization, without consuming another.
     text = text.replace(start, start+'\n    if (M_CheckParm("-timedemo")) D_Display();')
-    text = text.replace(render, '{ '+render+' ++boom_views; '
+    text = text.replace(render, '{ '+render+' ++boom_views; count_view(); '
                         'boom_classic &= SCREENWIDTH == 320 && SCREENHEIGHT == 200; }')
-    main.write_text('unsigned boom_views = 0, boom_classic = 1;\n'+text)
+    main.write_text(Path(__file__).with_name('frame_window.h').read_text() + 'unsigned boom_views = 0, boom_classic = 1;\n'+text)
     text = game.read_text()
     end = 'I_Error ("timed %i gametics in %i realtics (%f fps)",'
     if text.count(end) != 1:
         raise ValueError('Unexpected classic completion protocol')
-    report = ('{ extern unsigned boom_views, boom_classic;\n'
+    report = ('{ extern unsigned boom_views, boom_classic; extern void boom_report_window(unsigned); boom_report_window(boom_views);\n'
               f'fprintf(stderr, "\\nBOOM_{tag} %u %u %d %d %u %d\\n", (unsigned)gametic,\n'
               '        boom_views, SCREENWIDTH, SCREENHEIGHT, boom_classic, players[displayplayer].health); }\n')
     game.write_text('#include <stdio.h>\n'+text.replace(end, report+end))

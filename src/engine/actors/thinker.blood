@@ -64,9 +64,9 @@ priv fn sight_from(w:Level,t:Thing,p:Player,source:u64) -> bool {
 priv fn to_player(w:Level,t:Thing) -> u64 {
     bam(((w.x-t.x)*65536.0).round().to_i64(),((w.y-t.y)*65536.0).round().to_i64()).to_u64()
 }
-priv fn sees_player(w:Level,mut t:Thing,p:Player) -> bool {
+priv fn sees_player(w:Level,id:u64,mut t:Thing,p:Player) -> bool {
     if p.hp<=0 { return false }
-    let sector=sector_at(w,t.x,t.y)
+    let sector=actor_sector(w,id,t)
     if sector<w.heard.len() && w.heard[sector] && (!t.ambush || sight_from(w,t,p,sector)) { return true }
     // In a one-player game the scan pauses before slot zero when lastlook was one.
     let skip=t.clock.lastlook==1
@@ -210,7 +210,7 @@ pub fn think(mut w:Level,mut p:Player,a:Art) {
         if !shootable(t) || t.kind==2035 { cycle_item(mut t,a) }
         else if t.mind.state==Behavior.Wait {
             t.clock.tics=initial_tics(t.kind)
-            if sees_player(w,mut t,p) {
+            if sees_player(w,id,mut t,p) {
                 if t.kind==3004 || t.kind==9 || t.kind==65 || t.kind==3001 { let _=random(mut p.index) }
                 if t.kind==68 { t.mind.state=.Pursue; t.clock.tics=20 }
                 else { chase(w,id,mut t,mut p) }

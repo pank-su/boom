@@ -30,18 +30,19 @@ def build(name, source, output):
     dsda = name == 'dsda-doom'
     tag = 'DSDA' if dsda else 'PRPLUS'
     marker = 'gamestate_t    wipegamestate = GS_DEMOSCREEN;'
-    replace_once(main, marker, marker + '\nunsigned boom_views = 0, boom_classic = 1;')
+    header = Path(__file__).with_name('frame_window.h').read_text()
+    replace_once(main, marker, marker + '\n' + header + 'unsigned boom_views = 0, boom_classic = 1;')
     replace_once(main, 'if ((wipe = (gamestate != wipegamestate)))', 'if ((wipe = 0))')
     # Only skip presentation, not drawing the world, actors or HUD.
     flip = 'void I_FinishUpdate (void)\n{'
     replace_once(video, flip, flip + '\n  return;')
     draw = 'R_RenderPlayerView' + ('' if dsda else ' ') + '(&players[displayplayer]);'
-    replace_once(main, draw, draw + '\n      ++boom_views;\n      boom_classic &= SCREENWIDTH == 320 && SCREENHEIGHT == 200;')
+    replace_once(main, draw, draw + '\n      ++boom_views; count_view();\n      boom_classic &= SCREENWIDTH == 320 && SCREENHEIGHT == 200;')
     # Keep the save-defaults call, replace the final timedemo dialog/log.
     text = game.read_text()
     start = text.index(('lprintf(LO_INFO, ' if dsda else 'I_Error (') + '"Timed %u gametics')
     end = text.index('TICRATE / realtics);', start) + len('TICRATE / realtics);')
-    report = ('extern unsigned boom_views, boom_classic;\n'
+    report = ('extern unsigned boom_views, boom_classic; extern void boom_report_window(unsigned); boom_report_window(boom_views);\n'
               f'      fprintf(stderr, "\\nBOOM_{tag} %u %u %d %d %u %d\\n", (unsigned)gametic,\n'
               '              boom_views, SCREENWIDTH, SCREENHEIGHT, boom_classic, players[displayplayer].health);\n'
               '      (void)realtics;\n      I_SafeExit(0);')

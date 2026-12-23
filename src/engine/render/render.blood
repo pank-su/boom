@@ -19,10 +19,21 @@ pub fn projected_hit(e:ProjectedEdge,vx:f64,vy:f64) -> f64 {
     e.num/det
 }
 
-pub struct Frame {
-    origin:u64, pitch:u64,
-    color:Vec<u32>, depth:Vec<f64>, bins:Vec<Vec<ProjectedEdge>>, seen:Vec<u64>, generation:u64
+@derive(Copy)
+pub struct PlaneRow { distance:f64,fade:u64 }
+pub fn prepare_rows(mut rows:[PlaneRow],h:f64) {
+    for i in 0..rows.len() {
+        let t=(h/(i.to_f64()-83.5)).abs()
+        rows[i]=PlaneRow { distance:t,fade:(t/88.0).to_u64() }
+    }
 }
+
+pub struct Frame {
+    rows:Vec<PlaneRow>,
+    origin:u64, pitch:u64,
+    color:Vec<u32>, depth:Vec<f64>, projection:Projection
+}
+pub struct Projection { bins:Vec<Vec<ProjectedEdge>>, seen:Vec<u64>, generation:u64 }
 
 // A bit covers 20 columns. Keep ambiguous near-plane edges in every bin:
 // precise ray/segment tests still run, in their original order.
@@ -50,11 +61,11 @@ pub fn band_mask(az:f64,ax:f64,bz:f64,bx:f64,offset:u64,n:u64,left:f64,right:f64
     }
     (span_mask(az,ax,bz,bx)>>offset)&((1u64<<n)-1)
 }
-priv fn prepare(mut f:Frame,w:Level,geometry:Level,sec:u64,dx:f64,dy:f64) {
+priv fn prepare(mut f:Projection,pitch:u64,origin:u64,w:Level,geometry:Level,sec:u64,dx:f64,dy:f64) {
     f.seen[sec]=f.generation
-    let n=f.pitch/20
+    let n=pitch/20
     let base=sec*n
-    let offset=f.origin/20
+    let offset=origin/20
     let left=offset.to_f64()*0.125-1.0
     let right=left+n.to_f64()*0.125
     for k:u64 in 0..n { f.bins[base+k].clear() }
@@ -79,7 +90,7 @@ priv fn prepare(mut f:Frame,w:Level,geometry:Level,sec:u64,dx:f64,dy:f64) {
 pub fn viewport(first:u64,count:u64) -> Frame {
     assert count>0 && first<16 && count<=16-first
     let pitch=count*20
-    Frame { origin:first*20,pitch,color:Vec.filled<u32>(pitch*200,0),depth:Vec.filled<f64>(pitch*200,0.0),bins:[],seen:[],generation:0 }
+    Frame { rows:Vec.filled<PlaneRow>(336,PlaneRow { distance:0.0,fade:0 }),origin:first*20,pitch,color:Vec.filled<u32>(pitch*200,0),depth:Vec.filled<f64>(pitch*200,0.0),projection:Projection { bins:[],seen:[],generation:0 } }
 }
 pub fn frame() -> Frame { viewport(0,16) }
 @inline(always)
@@ -109,16 +120,16 @@ pub struct Ray { x:f64,y:f64,vx:f64,vy:f64,eye:f64,col:u64,sky_x:f64 }
 // 32 palette rows. Index arithmetic fits in u64; slice bounds remain checked.
 @overflow(wrap)
 @inline(always)
-pub fn plane(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,z:f64,pic:u64,light:u64) {
+pub fn plane_into(mut pixels:[u32],mut depths:[f64],pitch:u64,a:Art,r:Ray,lo:u64,hi:u64,z:f64,pic:u64,light:u64,rows:[PlaneRow],at:u64,cached:bool) {
     if hi<=lo { return }
     let img=a.images[pic]
     if pic==a.sky {
         let sx=wrap(r.sky_x,img.w)
         for i in lo..hi {
-            let p=i*f.pitch+r.col
+            let p=i*pitch+r.col
             let sy=i*img.h/168
-            f.color[p]=a.rgb[img.data[sy*img.w+sx].to_u64()&255]
-            f.depth[p]=100000.0
+            pixels[p]=a.rgb[img.data[sy*img.w+sx].to_u64()&255]
+            depths[p]=100000.0
         }
         return
     }
@@ -128,69 +139,92 @@ pub fn plane(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,z:f64,pic:u64,light:u64) {
     if img.w==64 && img.h==64 {
         let tex=img.data[0..4096]
         let colors=a.rgb[0..8192]
+        if cached {
+            for i in lo..hi {
+                let p=i*pitch+r.col
+                let t=rows[at+i].distance
+                let u=r.x+t*r.vx
+                let v= -r.y-t*r.vy
+                let off=(tile64(v)<<6)|tile64(u)
+                let c=tex[off].to_u64()&255
+                let k=std.num.min(31u64,base+rows[at+i].fade)
+                pixels[p]=colors[(k<<8)|c]
+                depths[p]=t
+            }
+            return
+        }
         for i in lo..hi {
-            let p=i*f.pitch+r.col
+            let p=i*pitch+r.col
             let t=(h/(i.to_f64()-83.5)).abs()
             let u=r.x+t*r.vx
             let v= -r.y-t*r.vy
             let off=(tile64(v)<<6)|tile64(u)
             let c=tex[off].to_u64()&255
             let k=std.num.min(31u64,base+(t/88.0).to_u64())
-            f.color[p]=colors[(k<<8)|c]
-            f.depth[p]=t
+            pixels[p]=colors[(k<<8)|c]
+            depths[p]=t
         }
         return
     }
     for i in lo..hi {
-        let p=i*f.pitch+r.col
+        let p=i*pitch+r.col
         let t=(h/(i.to_f64()-83.5)).abs()
         let u=r.x+t*r.vx
         let v= -r.y-t*r.vy
         let off=wrap(v,img.h)*img.w+wrap(u,img.w)
         let c=img.data[off].to_u64()&255
         let k=std.num.min(31u64,base+(t/88.0).to_u64())
-        f.color[p]=a.rgb[(k<<8)|c]
-        f.depth[p]=t
+        pixels[p]=a.rgb[(k<<8)|c]
+        depths[p]=t
     }
 }
 // Select the addressing mode once per column. Preserve multiply/divide order
 // to avoid moving a sample to a neighbouring texel at an exact boundary.
 @inline(always)
 @overflow(wrap)
-pub fn wall_pow2(mut f:Frame,img:Image,rgb:[u32],r:Ray,lo:u64,hi:u64,x:u64,anchor:f64,t:f64,k:u64) {
+pub fn wall_pow2(mut pixels:[u32],mut depths:[f64],pitch:u64,img:Image,rgb:[u32],r:Ray,lo:u64,hi:u64,x:u64,anchor:f64,t:f64,k:u64) {
     let mask=img.h.to_i64()-1
     let origin=anchor-r.eye
     for i in lo..hi {
-        let p=i*f.pitch+r.col
+        let p=i*pitch+r.col
         let v=origin+(i.to_f64()-83.5)*t/176.0
         let y=(v.floor().to_i64()&mask).to_u64()
         let c=img.data[y*img.w+x].to_u64()&255
-        f.color[p]=rgb[k+c]
-        f.depth[p]=t
+        pixels[p]=rgb[k+c]
+        depths[p]=t
     }
 }
 @overflow(wrap)
-@inline(always)
-pub fn wall(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,tex:u64,u:f64,anchor:f64,t:f64,light:u64) {
+@inline(never)
+pub fn wall(mut pixels:[u32],mut depths:[f64],pitch:u64,a:Art,r:Ray,lo:u64,hi:u64,tex:u64,u:f64,anchor:f64,t:f64,light:u64) {
     if hi<=lo { return }
     let img=a.images[tex]
     let x=wrap(u,img.w)
     let k=shade(light,t)
     if img.h&(img.h-1)==0 {
-        wall_pow2(mut f,img,a.rgb,r,lo,hi,x,anchor,t,k)
+        wall_pow2(mut pixels,mut depths,pitch,img,a.rgb,r,lo,hi,x,anchor,t,k)
         return
     }
     for i in lo..hi {
-        let p=i*f.pitch+r.col
+        let p=i*pitch+r.col
         let v=anchor-r.eye+(i.to_f64()-83.5)*t/176.0
         let c=img.data[wrap(v,img.h)*img.w+x].to_u64()&255
-        f.color[p]=a.rgb[k+c]
-        f.depth[p]=t
+        pixels[p]=a.rgb[k+c]
+        depths[p]=t
     }
 }
 
+// At positive distance, a higher ceiling or a lower floor cannot
+// narrow the clipped window at this crossing.
+@inline(always)
+pub fn portal_rows(high:f64,low:f64,next_high:f64,next_low:f64,eye:f64,t:f64,top:u64,bot:u64) -> (u64,u64) {
+    let lo=if next_high>=high { top } else { bound(row(next_high,eye,t),top,bot) }
+    let hi=if next_low<=low { bot } else { bound(row(next_low,eye,t),lo,bot) }
+    (lo,hi)
+}
+
 @overflow(wrap)
-pub fn column(mut f:Frame,a:Art,w:Level,geometry:Level,r:Ray,start:u64,dx:f64,dy:f64) {
+priv fn column(mut pixels:[u32],mut depths:[f64],pitch:u64,origin_x:u64,mut f:Projection,rows:[PlaneRow],a:Art,w:Level,geometry:Level,r:Ray,start:u64,dx:f64,dy:f64) {
     let sec=start
     let entered=NONE
     let near=0.00001
@@ -199,8 +233,8 @@ pub fn column(mut f:Frame,a:Art,w:Level,geometry:Level,r:Ray,start:u64,dx:f64,dy
     for pass:u64 in 0..96 {
         let t=100000.0
         let hit=NONE
-        if f.seen[sec]!=f.generation { prepare(mut f,w,geometry,sec,dx,dy) }
-        for edge in f.bins[sec*(f.pitch/20)+r.col/20] {
+        if f.seen[sec]!=f.generation { prepare(mut f,pitch,origin_x,w,geometry,sec,dx,dy) }
+        for edge in f.bins[sec*(pitch/20)+r.col/20] {
             // The entry edge has the same distance and cannot beat near.
             if edge.id==entered { continue }
             let dist=projected_hit(edge,r.vx,r.vy)
@@ -209,49 +243,66 @@ pub fn column(mut f:Frame,a:Art,w:Level,geometry:Level,r:Ray,start:u64,dx:f64,dy
         let here=w.rooms[sec]
         let top=bound(row(here.high,r.eye,t),lo,hi)
         let bot=bound(row(here.low,r.eye,t),top,hi)
-        plane(mut f,a,r,lo,top,here.high,here.ceil_pic,here.light)
-        plane(mut f,a,r,bot,hi,here.low,here.floor_pic,here.light)
+        plane_into(mut pixels,mut depths,pitch,a,r,lo,top,here.high,here.ceil_pic,here.light,rows,0,here.high==w.rooms[start].high)
+        plane_into(mut pixels,mut depths,pitch,a,r,bot,hi,here.low,here.floor_pic,here.light,rows,168,here.low==w.rooms[start].low)
         if top>=bot { return }
         if hit==NONE { break }
         let e=geometry.lines[hit]
         let front=geometry.sides[e.front].sector==sec
         let side=geometry.sides[if front { e.front } else { e.back }]
         let other=if front { e.back } else { e.front }
+        if other!=NONE {
+            sec=geometry.sides[other].sector
+            let room=w.rooms[sec]
+            let (start_y,end_y)=portal_rows(here.high,here.low,room.high,room.low,r.eye,t,top,bot)
+            lo=start_y
+            hi=end_y
+            if lo==top && hi==bot {
+                entered=hit
+                near=t+0.00001
+                continue
+            }
+        }
         let along=((r.x+r.vx*t-e.ax)*e.dx+(r.y+r.vy*t-e.ay)*e.dy)/e.len
         let u=side.x+if front { along } else { e.len-along }
         let light=if e.dy==0.0 && here.light>=16 { here.light-16 } else { here.light }
         if other==NONE {
             let pegged=if e.flags&16!=0 { here.low+a.images[side.mid].h.to_f64() } else { here.high }
-            wall(mut f,a,r,top,bot,side.mid,u,pegged+side.y,t,light)
+            wall(mut pixels,mut depths,pitch,a,r,top,bot,side.mid,u,pegged+side.y,t,light)
             return
         }
-        sec=geometry.sides[other].sector
         let next=w.rooms[sec]
-        lo=bound(row(next.high,r.eye,t),top,bot)
-        hi=bound(row(next.low,r.eye,t),lo,bot)
         let upper=if e.flags&8!=0 { here.high } else { next.high+a.images[side.top].h.to_f64() }
         let lower=if e.flags&16!=0 { here.high } else { next.low }
-        wall(mut f,a,r,top,lo,side.top,u,upper+side.y,t,light)
-        wall(mut f,a,r,hi,bot,side.bottom,u,lower+side.y,t,light)
+        wall(mut pixels,mut depths,pitch,a,r,top,lo,side.top,u,upper+side.y,t,light)
+        wall(mut pixels,mut depths,pitch,a,r,hi,bot,side.bottom,u,lower+side.y,t,light)
         if lo>=hi { return }
         entered=hit
         near=t+0.00001
     }
-    for i in lo..hi { f.color[i*f.pitch+r.col]=0; f.depth[i*f.pitch+r.col]=100000.0 }
+    for i in lo..hi { pixels[i*pitch+r.col]=0; depths[i*pitch+r.col]=100000.0 }
 }
 
 pub fn view_level(mut f:Frame,a:Art,w:Level,geometry:Level,eye:f64) {
     let dx=w.yaw.cos()
     let dy=w.yaw.sin()
     let sec=sector_at(geometry,w.x,w.y)
-    f.generation+=1
-    while f.seen.len()<w.rooms.len() {
-        f.seen.push(0)
-        for k:u64 in 0..f.pitch/20 { f.bins.push([]) }
+    f.projection.generation+=1
+    while f.projection.seen.len()<w.rooms.len() {
+        f.projection.seen.push(0)
+        for k:u64 in 0..f.pitch/20 { f.projection.bins.push([]) }
     }
+    // Borrow both writable slices once. No per-pixel ownership checks.
+    let count=f.pitch*168
+    let pixels=f.color.slice_mut(0,count)
+    let depths=f.depth.slice_mut(0,count)
+    // Same height and eye give identical depths even across different lights and materials.
+    let room=w.rooms[sec]
+    prepare_rows(mut f.rows.slice_mut(0,168),(eye-room.high)*176.0)
+    prepare_rows(mut f.rows.slice_mut(168,336),(eye-room.low)*176.0)
     for col:u64 in 0..f.pitch {
         let screen=(col+f.origin).to_f64()
         let k=(screen-159.5)/160.0
-        column(mut f,a,w,geometry,Ray { x:w.x,y:w.y,vx:dx+k*dy,vy:dy-k*dx,eye,col,sky_x:screen*0.8-w.yaw*163.0 },sec,dx,dy)
+        column(mut pixels,mut depths,f.pitch,f.origin,mut f.projection,f.rows,a,w,geometry,Ray { x:w.x,y:w.y,vx:dx+k*dy,vy:dy-k*dx,eye,col,sky_x:screen*0.8-w.yaw*163.0 },sec,dx,dy)
     }
 }

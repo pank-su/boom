@@ -79,9 +79,18 @@ def signature(name, code, log, length, immediate=False, checked_classic=False):
     return None
 
 
+def frame_window(log, length):
+    rows = [s for s in log.splitlines() if s.startswith('FRAME_WINDOW')]
+    valid = re.fullmatch(rf'FRAME_WINDOW {length} {length-1} ([1-9][0-9]*)', rows[0]) if len(rows) == 1 else None
+    if length <= 1 or not valid:
+        raise RuntimeError(f'Invalid frame window: {rows}')
+    return int(valid[1])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--commands', choices=(350, 700), default=350, type=int)
+    ap.add_argument('--frame-window', action='store_true', help='measure first through last view, immediate mode only')
     ap.add_argument('--checked-classic', action='store_true', help='require references.py --count-views')
     ap.add_argument('--prboom', type=Path, help='PrBoom+ build from bench/boom_family.py')
     ap.add_argument('--dsda', type=Path, help='DSDA-Doom build from bench/boom_family.py')
@@ -91,6 +100,8 @@ def main():
     for param in ['wad', 'boom', 'doomgeneric', 'chocolate']:
         ap.add_argument(param, type=Path)
     args = ap.parse_args()
+    if args.frame_window and not (args.immediate and args.checked_classic):
+        ap.error('--frame-window needs --immediate and --checked-classic')
     wad = args.wad.resolve()
     length = args.commands
     clip = take_clip(wad, length, args.level)
@@ -116,6 +127,7 @@ def main():
             commands[key].append('-noautoload')
     runs = 3*len(commands)  # Rotate through all starting positions three times.
     ns = {name: [] for name in commands}
+    frame_times = {name: [] for name in commands}
     signatures = set()
     loop_ns = []
     tags = dict(CONTROL_TAGS)
@@ -156,6 +168,12 @@ def main():
                 elapsed = time.perf_counter_ns()-start
                 log = p.stdout.decode(errors='replace')
                 result = signature(name, p.returncode, log, length, args.immediate, args.checked_classic)
+                if args.frame_window:
+                    window_ns = frame_window(log, length)
+                    if window_ns > elapsed:
+                        raise RuntimeError('Frame window exceeds process wall time')
+                    if iteration:
+                        frame_times[name].append(window_ns)
                 if name in reports and iteration:
                     reports[name].append(next(s for s in log.splitlines() if s.startswith(tags[name])))
                 if result is not None:
@@ -177,6 +195,8 @@ def main():
         'boom_loop_ns':loop_ns,'woof_reports':reports.get('Woof', []),
         'reference_reports':reports,'demo':DEMOS[args.level][0].decode('ascii'),
         'resource_sha256':{k:hashlib.sha256(v.read_bytes()).hexdigest() for k,v in data_files.items()},
+        'view_interval_count':length-1 if args.frame_window else None,
+        'view_ns':frame_times if args.frame_window else None,
         'wall_ns':ns,'median_ms':{k:round(statistics.median(v)/1e6,3) for k,v in ns.items()},
         'commands_per_second':{k:round(length*1e9/statistics.median(v),1) for k,v in ns.items()}},indent=2))
 

@@ -19,7 +19,7 @@ pub struct Node { x:f64,y:f64,dx:f64,dy:f64,right:u64,left:u64 }
 @derive(Copy,std.Json)
 pub struct SpawnSlot { index:u64,kind:u64,x:f64,y:f64,z:f64,angle:u64,ambush:bool }
 pub struct Level {
-    slots:Vec<SpawnSlot>,
+    slots:Vec<SpawnSlot>,spawn_rooms:Vec<u64>,
     heard:Vec<bool>,reject:Vec<u8>,skill:u64,
     hero_clock:ActorClock,hero_slot:u64,initial_rng:u64,max_items:u64,max_kills:u64,max_secrets:u64,
     lamps:Vec<Lamp>, found:Vec<u64>,
@@ -88,10 +88,18 @@ pub fn sector_at(w: Level, x: f64, y: f64) -> u64 {
     id
 }
 pub fn empty_level() -> Level {
-    Level { slots:[],heard:[],reject:[],skill:2,hero_clock:ActorClock { lastlook:0,tics: -1,reaction:0 },hero_slot:0,initial_rng:0,max_items:0,max_kills:0,max_secrets:0,lamps:[], found:[], blocks:.None, tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+    Level { slots:[],spawn_rooms:[],heard:[],reject:[],skill:2,hero_clock:ActorClock { lastlook:0,tics: -1,reaction:0 },hero_slot:0,initial_rng:0,max_items:0,max_kills:0,max_secrets:0,lamps:[], found:[], blocks:.None, tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
 }
-pub fn place_actor(mut w:Level,t:Thing) {
+// Spawn sectors belong to the immutable map, not the save format.
+pub fn actor_sector(w:Level,id:u64,t:Thing) -> u64 {
+    if id<w.spawn_rooms.len() && id<w.slots.len() && w.slots[id].x==t.x && w.slots[id].y==t.y {
+        return w.spawn_rooms[id]
+    }
+    sector_at(w,t.x,t.y)
+}
+pub fn place_in_sector(mut w:Level,t:Thing,room:u64) {
     let index=w.things.len()
+    w.spawn_rooms.push(room)
     w.slots.push(SpawnSlot { index,kind:t.kind,x:t.x,y:t.y,z:t.z,angle:t.angle,ambush:t.ambush })
     w.things.push(t)
 }
@@ -201,7 +209,7 @@ pub fn start_map(b:[u8],d:[Lump],m:u64,skill:u64,no_monsters:bool,seed:u64) -> L
         if count_kill(kind) { w.max_kills+=1 }
         if count_item(kind) { w.max_items+=1 }
         let z=spawn_z_at(kind,r.low,r.high)
-        place_actor(mut w,create_actor(kind,x,y,z,angle,flags&8!=0,clock))
+        place_in_sector(mut w,create_actor(kind,x,y,z,angle,flags&8!=0,clock),room)
     }
     w.initial_rng=index
     w.valid = spawn && w.lines.len()>0 && w.rooms.len()>0

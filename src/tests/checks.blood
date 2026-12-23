@@ -71,7 +71,7 @@ test "wall columns with power of two repeat identically for negative texture ori
         a.images.push(move img)
         let ray=Ray { x:0.0,y:0.0,vx:1.0,vy:0.0,eye:44.75,col:270,sky_x:0.0 }
         for dist in [0.05f64,15.75,32.0,63.0] {
-            wall_pow2(mut f,a.images[0],a.rgb,ray,12,164,1,-17.5,dist,0)
+            wall_pow2(mut f.color.slice_mut(0,53760),mut f.depth.slice_mut(0,53760),320,a.images[0],a.rgb,ray,12,164,1,-17.5,dist,0)
             for i:u64 in 12..164 {
                 let expected=wrap(-17.5-44.75+(i.to_f64()-83.5)*dist/176.0,h)
                 assert f.color[i*320+270]==(expected&255).to_u32() && f.depth[i*320+270]==dist

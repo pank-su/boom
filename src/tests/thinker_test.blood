@@ -1,5 +1,9 @@
 namespace doomport
 
+priv fn place_actor(mut w:Level,t:Thing) {
+    place_in_sector(mut w,t,sector_at(w,t.x,t.y))
+}
+
 priv fn arena() -> Level {
     let w=empty_level()
     w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:192,group:0,special:0,target:128.0 })

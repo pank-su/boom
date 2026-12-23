@@ -31,9 +31,10 @@ def build(source, output):
     wipe = 'if (gamestate != wipegamestate && !MP_WaitScreenActive())'
     replace_once(main, wipe, 'if (0 && gamestate != wipegamestate && !MP_WaitScreenActive())')
     marker = 'gamestate_t wipegamestate = GS_DEMOSCREEN;'
-    replace_once(main, marker, marker + '\nunsigned boom_views = 0, boom_classic = 1;')
+    header = Path(__file__).with_name('frame_window.h').read_text()
+    replace_once(main, marker, marker + '\n' + header + 'unsigned boom_views = 0, boom_classic = 1;')
     draw = '        R_RenderPlayerView(&players[displayplayer]);\n    }\n\n    // clean up border stuff'
-    replace_once(main, draw, draw.replace('\n    }', '\n        ++boom_views;\n        boom_classic &= video.width == 320 && video.height == 200;\n    }'))
+    replace_once(main, draw, draw.replace('\n    }', '\n        ++boom_views; count_view();\n        boom_classic &= video.width == 320 && video.height == 200;\n    }'))
     # Woof runs one tic before entering its display loop. Include that view
     # as well: otherwise 350 commands yield only 349 rendered views.
     start_loop = '    TryRunTics();\n\n    D_StartGameLoop();'
@@ -42,7 +43,7 @@ def build(source, output):
     text = game.read_text()
     start = text.index('I_MessageBox("Timed %u gametics')
     end = text.index('I_SafeExit(0);', start)
-    report = ('extern unsigned boom_views, boom_classic;\n'
+    report = ('extern unsigned boom_views, boom_classic; extern void boom_report_window(unsigned); boom_report_window(boom_views);\n'
               '      fprintf(stderr, "\\nBOOM_WOOF %u %u %d %d %u %d\\n", (unsigned)gametic,\n'
               '              boom_views, video.width, video.height, boom_classic, players[displayplayer].health);\n'
               '      (void)realtics;\n      ')

@@ -47,3 +47,28 @@ export function createGame(module, wad, id, skill) {
     }
   };
 }
+
+// Blood renders 0x00RRGGBB. ImageData needs R,G,B,A in memory. Keep the
+// destination view across tics, never the source view into growing WASM memory.
+export function makeFrameCopy(bytes) {
+  if (bytes.length % 4) throw new RangeError('Invalid RGBA buffer');
+  const count = bytes.length / 4;
+  const little = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  const words = little && bytes.byteOffset % 4 === 0
+    ? new Uint32Array(bytes.buffer, bytes.byteOffset, count) : null;
+  return pixels => {
+    if (pixels.length !== count) throw new RangeError('Invalid pixel count');
+    if (words) {
+      for (let i=0; i<count; i++) {
+        const x = pixels[i];
+        words[i] = 0xff000000 | ((x & 255) << 16) | (x & 0xff00) | (x >>> 16);
+      }
+    } else {
+      for (let i=0,j=0; i<count; i++) {
+        const x = pixels[i];
+        bytes[j++] = x >>> 16; bytes[j++] = (x >>> 8)&255;
+        bytes[j++] = x&255; bytes[j++] = 255;
+      }
+    }
+  };
+}

@@ -1,9 +1,10 @@
-import {createGame} from './engine.mjs';
+import {createGame, makeFrameCopy} from './engine.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d', {alpha: false});
 const image = ctx.createImageData(320, 200);
+const copyFrame = makeFrameCopy(image.data);
 const phase = $('phase'), level = $('level'), skill = $('skill');
 const hashes = [
   '7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d',
@@ -127,11 +128,7 @@ function render(frame) {
     return;
   }
   const {pixels,pcm,level:map,tic,hp,kills} = frame;
-  const dst = image.data;
-  for (let i=0,j=0; i<pixels.length; i++) {
-    const x = pixels[i];
-    dst[j++] = x >>> 16; dst[j++] = (x >>> 8)&255; dst[j++] = x&255; dst[j++] = 255;
-  }
+  copyFrame(pixels);
   ctx.putImageData(image,0,0);
   canvas.dataset.tic = String(tic);
   canvas.dataset.level = map;

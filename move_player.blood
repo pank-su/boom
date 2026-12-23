@@ -6,10 +6,14 @@ pub struct Opening { floor:i64,ceiling:i64,solid:bool }
 
 @inline
 pub fn touches(e:Edge,x:f64,y:f64) -> bool {
-    if x+16.0<=std.num.min(e.ax,e.ax+e.dx) || x-16.0>=std.num.max(e.ax,e.ax+e.dx) { return false }
-    if y+16.0<=std.num.min(e.ay,e.ay+e.dy) || y-16.0>=std.num.max(e.ay,e.ay+e.dy) { return false }
+    box_crosses(e,x,y,16.0)
+}
+@inline
+pub fn box_crosses(e:Edge,x:f64,y:f64,radius:f64) -> bool {
+    if x+radius<=std.num.min(e.ax,e.ax+e.dx) || x-radius>=std.num.max(e.ax,e.ax+e.dx) { return false }
+    if y+radius<=std.num.min(e.ay,e.ay+e.dy) || y-radius>=std.num.max(e.ay,e.ay+e.dy) { return false }
     let distance=(x-e.ax)*e.dy-(y-e.ay)*e.dx
-    let extent=16.0*(e.dx.abs()+e.dy.abs())
+    let extent=radius*(e.dx.abs()+e.dy.abs())
     distance> -extent && distance<=extent
 }
 

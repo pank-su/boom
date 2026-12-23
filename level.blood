@@ -12,10 +12,15 @@ pub struct Side { x: f64, y: f64, top: u64, bottom: u64, mid: u64, sector: u64 }
 @derive(Copy)
 pub struct Room { low: f64, high: f64, floor_pic: u64, ceil_pic: u64, light: u64, group: u64, special: u64, target: f64 }
 @derive(Copy,std.Json)
-pub struct Thing { x: f64, y: f64, kind: u64, hp: i64, delay: i64, z: f64, pic: u64, angle:u64, ambush:bool, clock:ActorClock }
+pub struct Thing { x: f64, y: f64, kind: u64, hp: i64, delay: i64, z: f64, pic: u64, angle:u64, ambush:bool, clock:ActorClock, mind:Mind }
 @derive(Copy)
 pub struct Node { x:f64,y:f64,dx:f64,dy:f64,right:u64,left:u64 }
+// Slot identities are populated once, never updated by movement, death or loading a save.
+@derive(Copy,std.Json)
+pub struct SpawnSlot { index:u64,kind:u64,x:f64,y:f64,z:f64,angle:u64,ambush:bool }
 pub struct Level {
+    slots:Vec<SpawnSlot>,
+    heard:Vec<bool>,reject:Vec<u8>,skill:u64,
     hero_clock:ActorClock,hero_slot:u64,initial_rng:u64,max_items:u64,max_kills:u64,max_secrets:u64,
     lamps:Vec<Lamp>, found:Vec<u64>,
     blocks:Option<Grid>, tracks:Vec<Motion>, specials:Vec<u64>, warps:Vec<Destination>,
@@ -83,7 +88,12 @@ pub fn sector_at(w: Level, x: f64, y: f64) -> u64 {
     id
 }
 pub fn empty_level() -> Level {
-    Level { hero_clock:ActorClock { lastlook:0,tics: -1,reaction:0 },hero_slot:0,initial_rng:0,max_items:0,max_kills:0,max_secrets:0,lamps:[], found:[], blocks:.None, tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+    Level { slots:[],heard:[],reject:[],skill:2,hero_clock:ActorClock { lastlook:0,tics: -1,reaction:0 },hero_slot:0,initial_rng:0,max_items:0,max_kills:0,max_secrets:0,lamps:[], found:[], blocks:.None, tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+}
+pub fn place_actor(mut w:Level,t:Thing) {
+    let index=w.things.len()
+    w.slots.push(SpawnSlot { index,kind:t.kind,x:t.x,y:t.y,z:t.z,angle:t.angle,ambush:t.ambush })
+    w.things.push(t)
 }
 pub fn spawn_allowed(kind:u64,flags:u64,skill:u64,no_monsters:bool) -> bool {
     if kind<=4 || kind==11 || flags&16!=0 || skill>4 { return false }
@@ -160,6 +170,13 @@ pub fn start_map(b:[u8],d:[Lump],m:u64,skill:u64,no_monsters:bool,seed:u64) -> L
         let q=nodes.pos+i*28
         w.nodes.push(Node { x:signed(b,q).to_f64(),y:signed(b,q+2).to_f64(),dx:signed(b,q+4).to_f64(),dy:signed(b,q+6).to_f64(),right:word(b,q+24),left:word(b,q+26) })
     }
+    w.skill=skill
+    w.heard=Vec.filled<bool>(w.rooms.len(),false)
+    if m+9<d.len() && d[m+9].name==tag("REJECT") {
+        let reject=d[m+9]
+        let bytes=std.num.min(reject.size,(w.rooms.len()*w.rooms.len()+7)/8)
+        for i in 0..bytes { w.reject.push(b[reject.pos+i]) }
+    }
     register_walk(mut w)
     let index=seed
     for r in w.rooms { if r.special==9 { w.max_secrets+=1 } }
@@ -184,7 +201,7 @@ pub fn start_map(b:[u8],d:[Lump],m:u64,skill:u64,no_monsters:bool,seed:u64) -> L
         if count_kill(kind) { w.max_kills+=1 }
         if count_item(kind) { w.max_items+=1 }
         let z=spawn_z_at(kind,r.low,r.high)
-        w.things.push(create_actor(kind,x,y,z,angle,flags&8!=0,clock))
+        place_actor(mut w,create_actor(kind,x,y,z,angle,flags&8!=0,clock))
     }
     w.initial_rng=index
     w.valid = spawn && w.lines.len()>0 && w.rooms.len()>0

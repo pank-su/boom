@@ -79,6 +79,7 @@ pub fn damage(mut p:Player,amount:i64) {
 }
 pub fn attack(mut w:Level,mut p:Player,a:Art) {
     if !fire(mut p) { return }
+    noise(mut w)
     let rounds=weapon(p.weapon).pellets
     if rounds==0 {
         let id=aim(w,p.z+32.0,w.yaw,2048.0)
@@ -171,38 +172,6 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:i64,strafe:i64,turn:i64,shoot
     if use_key { interact(mut w,mut p) }
     missiles(mut w,mut p,a)
     if shoot { attack(mut w,mut p,a) }
-    for i in 0..w.things.len() {
-        let t=w.things[i]
-        if t.kind==0 || t.kind==2035 || t.kind==72 || t.kind==88 { continue }
-        let x=w.x-t.x
-        let y=w.y-t.y
-        let dist=(x*x+y*y).sqrt()
-        if shootable(t) {
-            if t.delay>0 { t.delay-=1 }
-            if p.tic%3==i%3 && dist<850.0 && clear_path(w,w.x,w.y,p.z+40.0,t.x,t.y,t.z+38.0) {
-                let melee=t.kind==3002 || t.kind==58 || t.kind==3006
-                if t.delay==0 && (dist<52.0 || (!melee && dist<420.0)) {
-                    if melee || dist<52.0 || t.kind==3004 || t.kind==9 || t.kind==65 || t.kind==84 || t.kind==7 || t.kind==64 {
-                        if random(mut p.index)%4 > (if p.blur>0 { 2 } else { 0 }) {
-                            let amount=3+random(mut p.index)%10
-                            strike(w,mut p,t.x,t.y,amount)
-                        }
-                    } else {
-                        let missile=if t.kind==16 { 5u64 } else { t.kind }
-                        let vz=(p.z-t.z)*speed_of(missile)/dist
-                        launch(mut w,missile,t.x,t.y,t.z+32.0,y.atan2(x),vz,true)
-                    }
-                    t.delay=45+random(mut p.index)%50
-                }
-                if dist>42.0 {
-                    let speed=if melee { 6.5 } else { 3.5 }
-                    let xx=t.x+x*speed/dist
-                    let yy=t.y+y*speed/dist
-                    if can_step(w,t.x,t.y,xx,yy,t.z) { t.x=xx; t.y=yy; t.z=w.rooms[sector_at(w,xx,yy)].low }
-                }
-            }
-        }
-        w.things[i]=t
-    }
+    think(mut w,mut p,a)
     tick_lights(mut w,mut p.index)
 }

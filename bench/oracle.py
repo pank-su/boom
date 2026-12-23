@@ -24,6 +24,12 @@ START = r'''
     if (getenv("BOOM_COMPARE_START")) {
         extern int prndindex;
         extern void P_MobjThinker(mobj_t *);
+        if (getenv("BOOM_COMPARE_IDLE")) {
+            ticcmd_t cmd = {0};
+            players[0].cmd = cmd;
+            P_Ticker();
+            if (leveltime != 1) _Exit(3);
+        }
         int count = 0;
         for (thinker_t *t = thinkercap.next; t != &thinkercap; t = t->next) {
             if (t->function.acp1 != (actionf_p1) P_MobjThinker) continue;

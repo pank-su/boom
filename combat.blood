@@ -21,11 +21,16 @@ pub struct Shot { x:f64,y:f64,z:f64,angle:f64,vz:f64,kind:u64,age:u64,burst:u64,
 pub fn launch(mut w:Level,kind:u64,x:f64,y:f64,z:f64,angle:f64,vz:f64,hostile:bool) {
     if w.shots.len()<512 { w.shots.push(Shot { x,y,z,angle,vz,kind,age:0,burst:0,hostile }) }
 }
+// Keen and the brain take damage but have no generic chase or attack state.
+pub fn stationary_target(kind:u64) -> bool { kind==72 || kind==88 }
 pub fn hurt(mut w:Level,mut p:Player,a:Art,id:u64,amount:i64) {
     let t=w.things[id]
     if !shootable(t) { return }
     t.hp-=amount
-    t.delay=12
+    if t.kind!=2035 && !stationary_target(t.kind) {
+        t.mind.state=.Pain; t.mind.retaliate=true; t.mind.walk=0
+        t.clock.reaction=0; t.clock.tics=if t.kind==3001 { 4 } else { 6 }
+    }
     if t.hp<=0 {
         if t.kind==2035 { launch(mut w,2035,t.x,t.y,t.z+16.0,0.0,0.0,false) }
         else if t.kind==88 { p.done=true }

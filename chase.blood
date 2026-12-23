@@ -1,0 +1,110 @@
+// GPL-2.0-or-later. P_NewChaseDir, P_TryWalk and the single-player target search.
+namespace doomport
+
+@derive(Eq,Copy,std.Json)
+pub enum Behavior { Wait, Pursue, Windup, Recover, Pain }
+@derive(Copy,std.Json)
+pub struct Mind { state:Behavior,dir:u64,walk:i64,phase:u64,retaliate:bool }
+pub fn idle_mind() -> Mind { Mind { state:.Wait,dir:0,walk:0,phase:0,retaliate:false } }
+
+pub fn approach_distance(x:f64,y:f64) -> f64 {
+    let ax=(x.abs()*65536.0).to_i64()
+    let ay=(y.abs()*65536.0).to_i64()
+    (ax+ay-(std.num.min(ax,ay)>>1)).to_f64()/65536.0
+}
+pub fn actor_height(k:u64) -> f64 {
+    match k { 67=>64.0,3003=>64.0,69=>64.0,68=>64.0,7=>100.0,16=>110.0,71=>56.0,_=>56.0 }
+}
+priv fn walk_speed(k:u64) -> f64 {
+    match k { 64=>15.0,66=>10.0,3002=>10.0,58=>10.0,7=>12.0,68=>12.0,16=>16.0,_=>8.0 }
+}
+pub fn walk_time(k:u64) -> i64 {
+    match k { 3004=>4,67=>4,64=>2,66=>2,3002=>2,58=>2,3006=>6,_=>3 }
+}
+priv fn valid_place(w:Level,id:u64,t:Thing,x:f64,y:f64) -> Option<f64> {
+    let radius=actor_radius(t.kind)
+    if (w.x-x).abs()<radius+16.0 && (w.y-y).abs()<radius+16.0 { return .None }
+    for i in 0..w.things.len() {
+        if i==id { continue }
+        let other=w.things[i]
+        if other.kind==0 || (other.x-x).abs()>=radius+128.0 || (other.y-y).abs()>=radius+128.0 { continue }
+        let size=actor_radius(other.kind)
+        if size!=0.0 && (other.x-x).abs()<radius+size && (other.y-y).abs()<radius+size { return .None }
+    }
+    let sector=w.rooms[sector_at(w,x,y)]
+    let low=sector.low
+    let high=sector.high
+    let drop=low
+    let cols=w.grid.cols
+    let first=cell(w.grid,x-radius,y-radius)
+    let last=cell(w.grid,x+radius,y+radius)
+    for row_id in first/cols..=last/cols {
+        for col in first%cols..=last%cols {
+            for j in w.grid.cells[row_id*cols+col] {
+                let e=w.lines[j]
+                if !box_crosses(e,x,y,radius) { continue }
+                if e.back==NONE || e.flags&3!=0 { return .None }
+                let a=w.rooms[w.sides[e.front].sector]
+                let b=w.rooms[w.sides[e.back].sector]
+                low=std.num.max(low,std.num.max(a.low,b.low))
+                high=std.num.min(high,std.num.min(a.high,b.high))
+                drop=std.num.min(drop,std.num.min(a.low,b.low))
+            }
+        }
+    }
+    let flies=t.kind==3005 || t.kind==3006 || t.kind==71
+    if low-t.z>24.0 || high-std.num.max(low,t.z)<actor_height(t.kind) || (!flies && low-drop>24.0) { return .None }
+    .Some(if flies { std.num.max(t.z,low) } else { low })
+}
+priv fn walk_to(w:Level,id:u64,mut t:Thing,dir:u64) -> bool {
+    if dir>=8 { return false }
+    let speeds=[65536i64,47000,0,-47000,-65536,-47000,0,47000]
+    let scale=walk_speed(t.kind)/65536.0
+    let x=t.x+scale*speeds[dir].to_f64()
+    let y=t.y+scale*speeds[(dir+6)&7].to_f64()
+    let .Some(z)=valid_place(w,id,t,x,y) else { return false }
+    t.x=x; t.y=y; t.z=z; t.mind.dir=dir
+    true
+}
+priv fn probe_dir(w:Level,id:u64,mut t:Thing,dir:u64,mut index:u64) -> bool {
+    if !walk_to(w,id,mut t,dir) { return false }
+    t.mind.walk=random(mut index)&15
+    true
+}
+pub fn redirect(w:Level,id:u64,mut t:Thing,mut index:u64) {
+    let dx=w.x-t.x
+    let dy=w.y-t.y
+    let old=t.mind.dir
+    let back=if old==8 { 8u64 } else { (old+4)&7 }
+    let x:u64=if dx>10.0 { 0 } else if dx< -10.0 { 4 } else { 8 }
+    let y:u64=if dy>10.0 { 2 } else if dy< -10.0 { 6 } else { 8 }
+    if x!=8 && y!=8 {
+        let d:u64=if dy>0.0 { if dx>0.0 { 1 } else { 3 } } else if dx>0.0 { 7 } else { 5 }
+        if d!=back && probe_dir(w,id,mut t,d,mut index) { return }
+    }
+    if random(mut index)>200 || dy.abs()>dx.abs() { let temp=x; x=y; y=temp }
+    if x!=back && probe_dir(w,id,mut t,x,mut index) { return }
+    if y!=back && probe_dir(w,id,mut t,y,mut index) { return }
+    if probe_dir(w,id,mut t,old,mut index) { return }
+    let ascending=random(mut index)&1!=0
+    for i in 0..8u64 {
+        let dir=if ascending { i } else { 7-i }
+        if dir!=back && probe_dir(w,id,mut t,dir,mut index) { return }
+    }
+    if !probe_dir(w,id,mut t,back,mut index) { t.mind.dir=8 }
+}
+pub fn advance_chase(w:Level,id:u64,mut t:Thing,mut index:u64) {
+    t.mind.walk-=1
+    let dir=t.mind.dir
+    if t.mind.walk<0 || !walk_to(w,id,mut t,dir) { redirect(w,id,mut t,mut index) }
+    // Every mobile chaser in info.c has an activesound. The <3 check draws
+    // once even with muted audio. Passive targets never reach this branch.
+    let _=random(mut index)
+}
+pub fn turn_toward(mut t:Thing) {
+    if t.mind.dir>=8 { return }
+    let facing=t.angle>>29
+    let delta=(facing+8-t.mind.dir)&7
+    let next=if delta==0 { facing } else if delta<4 { (facing+7)&7 } else { (facing+1)&7 }
+    t.angle=next<<29
+}

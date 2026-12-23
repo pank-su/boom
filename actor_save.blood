@@ -1,0 +1,41 @@
+// GPL-2.0-or-later. A tombstone is not an identity: check the original THINGS slot.
+namespace doomport
+
+priv fn collectible(k:u64) -> bool {
+    if (k>=2001 && k<=2008) || (k>=2010 && k<=2015) || (k>=2022 && k<=2025) || (k>=2045 && k<=2049) { return true }
+    match k { 5=>true,6=>true,8=>true,13=>true,17=>true,38=>true,39=>true,40=>true,82=>true,83=>true,2018=>true,2019=>true,_=>false }
+}
+priv fn same_slot(a:SpawnSlot,b:SpawnSlot) -> bool {
+    a.index==b.index && a.kind==b.kind && a.x==b.x && a.y==b.y && a.z==b.z && a.angle==b.angle && a.ambush==b.ambush
+}
+priv fn mobile_clock(k:u64,t:Thing) -> bool {
+    if t.mind.phase!=0 || t.clock.tics<=0 { return false }
+    let max_tics=match t.mind.state {
+        .Wait=>initial_tics(k),
+        .Pursue=>if k==68 { 20i64 } else { walk_time(k) },
+        .Pain=>if k==3001 { 4i64 } else { 6i64 },
+        .Windup=>windup_time(k),
+        .Recover=>recovery_time(k),
+    }
+    if t.mind.state==Behavior.Pain && (!t.mind.retaliate || t.clock.reaction!=0 || t.mind.walk!=0) { return false }
+    if (t.mind.state==Behavior.Windup || t.mind.state==Behavior.Recover) && t.mind.retaliate { return false }
+    t.clock.tics<=max_tics
+}
+pub fn valid_actor(slot:SpawnSlot,saved:SpawnSlot,t:Thing) -> bool {
+    let k=slot.kind
+    if !same_slot(slot,saved) || (t.kind!=k && t.kind!=0) || t.ambush!=slot.ambush || t.delay!=0 || t.clock.reaction>8 { return false }
+    let hp=spawn_hp(k)
+    if hp>0 {
+        if t.hp>hp || (t.kind==0)!=(t.hp<=0) { return false }
+    } else {
+        if t.hp!=1000 || (t.kind==0 && (t.pic!=0 || (k!=23 && !collectible(k)))) { return false }
+    }
+    if hp>0 && !stationary_target(k) && k!=2035 { return mobile_clock(k,t) }
+    if t.x!=slot.x || t.y!=slot.y || t.angle!=slot.angle { return false }
+    if hanging_height(k)>0 && t.kind!=0 && t.z!=slot.z { return false }
+    if t.mind.state!=Behavior.Wait || t.mind.dir!=0 || t.mind.walk!=0 || t.mind.retaliate { return false }
+    if t.mind.phase>=item_phases(k) { return false }
+    let limit=item_time(k,t.mind.phase)
+    if limit<0 || (k==23 && t.kind==0) { return t.clock.tics== -1 }
+    t.clock.tics>0 && t.clock.tics<=limit
+}

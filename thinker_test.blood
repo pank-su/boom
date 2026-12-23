@@ -1,0 +1,215 @@
+namespace doomport
+
+priv fn arena() -> Level {
+    let w=empty_level()
+    w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:192,group:0,special:0,target:128.0 })
+    w.tracks.push(motion(.Idle,0.0,0.0,0.0,0))
+    w.leaves.push(0); w.links.push([])
+    w.heard.push(false)
+    w
+}
+
+test "idle thinker clock advances on state boundaries, not global frame multiples" {
+    let w=arena()
+    let p=player(0.0)
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let clock=ActorClock { lastlook:0,tics:2,reaction:8 }
+    w.things.push(create_actor(3004,128.0,0.0,0.0,0,false,clock))
+    w.things.push(create_actor(2018,192.0,0.0,0.0,0,false,clock))
+    step(mut w,mut p,a,0,0,0,false,false)
+    assert w.things[0].clock.tics==1 && w.things[0].x==128.0 && p.index==0
+    step(mut w,mut p,a,0,0,0,false,false)
+    assert w.things[0].clock.tics==10 && w.things[0].x==128.0 && p.hp==100
+    assert w.things[1].clock.tics==7
+}
+test "first sight respects lastlook skip and the actual actor facing" {
+    let w=arena()
+    let p=player(0.0)
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let clock=ActorClock { lastlook:1,tics:1,reaction:8 }
+    w.things.push(create_actor(9,-128.0,0.0,0.0,0,false,clock))
+    step(mut w,mut p,a,0,0,0,false,false)
+    assert w.things[0].clock.lastlook==0 && w.things[0].x== -128.0 && p.index==0
+    for i in 0..10u64 { step(mut w,mut p,a,0,0,0,false,false) }
+    assert w.things[0].clock.reaction==7 && w.things[0].clock.tics==3
+    assert w.things[0].x== -120.0 && p.hp==100
+}
+
+test "noise crosses a single blocking portal but not two or a closed door" {
+    let w=arena()
+    for i in 1..4u64 {
+        let r=w.rooms[0]
+        w.rooms.push(r); w.links.push([]); w.heard.push(false)
+        w.tracks.push(motion(.Idle,0.0,0.0,0.0,0))
+    }
+    for i in 0..4u64 { w.sides.push(Side { x:0.0,y:0.0,top:0,bottom:0,mid:0,sector:i }) }
+    for i in 0..3u64 {
+        w.lines.push(Edge { ax:0.0,ay:0.0,dx:1.0,dy:0.0,front:i,back:i+1,len:1.0,flags:if i==0 { 4 } else { 68 },action:0,group:0 })
+        w.links[i].push(i); w.links[i+1].push(i)
+    }
+    w.rooms[1].high=0.0
+    noise(mut w)
+    assert w.heard[0] && !w.heard[1]
+    w.rooms[1].high=128.0
+    noise(mut w)
+    assert w.heard[1] && w.heard[2] && !w.heard[3]
+    let p=player(0.0)
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let slot=save_text(w,p,32)
+    w.heard[2]=false
+    assert restore(mut w,mut p,art,32,slot) && w.heard[2]
+}
+
+test "wall blocks an ambush guard even when a shot was heard" {
+    let w=arena()
+    let p=player(0.0)
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let clock=ActorClock { lastlook:0,tics:1,reaction:8 }
+    w.things.push(create_actor(9,-128.0,0.0,0.0,0,true,clock))
+    w.lines.push(Edge { ax: -64.0,ay: -64.0,dx:0.0,dy:128.0,front:0,back:NONE,len:128.0,flags:1,action:0,group:0 })
+    let g=make_grid(w.lines)
+    w.grid=move g
+    w.heard[0]=true
+    think(mut w,mut p,art)
+    assert w.things[0].mind.state==Behavior.Wait && p.index==0
+    w.things[0].ambush=false
+    w.things[0].clock.tics=1
+    think(mut w,mut p,art)
+    assert w.things[0].mind.state==Behavior.Pursue && w.things[0].clock.reaction==7
+}
+
+test "open arena chase selects north and persists through the next walk frame" {
+    let w=arena()
+    let p=player(0.0)
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let clock=ActorClock { lastlook:0,tics:1,reaction:8 }
+    w.things.push(create_actor(9,0.0,-128.0,0.0,0,false,clock))
+    noise(mut w)
+    think(mut w,mut p,art)
+    assert w.things[0].mind.dir==2 && w.things[0].y== -120.0
+    assert w.things[0].mind.walk==12 && p.index==4
+    for i in 0..3u64 { think(mut w,mut p,art) }
+    assert w.things[0].mind.dir==2 && w.things[0].y== -112.0
+    assert w.things[0].angle==536870912 && w.things[0].mind.walk==11 && p.index==5
+}
+
+test "stationary targets never chase or fire even on a forced state boundary" {
+    let art=Art { images:[blank(1,1)],ids:Map.new(),rgb:[],sky:0 }
+    for k in [72u64,88] {
+        let w=arena()
+        let p=player(0.0)
+        let seed:u64=0
+        let clock=spawn_clock(k,2,mut seed)
+        assert clock.tics== -1
+        let z=spawn_z_at(k,0.0,128.0)
+        w.things.push(create_actor(k,-128.0,0.0,z,0,false,clock))
+        noise(mut w)
+        hurt(mut w,mut p,art,0,1)
+        for i in 0..35u64 { think(mut w,mut p,art) }
+        assert w.things[0].hp==spawn_hp(k)-1 && w.things[0].clock.tics== -1
+        assert w.things[0].x== -128.0 && w.shots.len()==0 && p.index==0
+        // A bad clock must not route a passive target through generic A_Chase.
+        w.things[0].clock.tics=1
+        think(mut w,mut p,art)
+        assert w.things[0].mind.state==Behavior.Wait && p.index==0
+        w.things[0].clock.tics=1; w.things[0].mind.state=.Windup
+        think(mut w,mut p,art)
+        assert w.shots.len()==0 && p.index==0 && w.things[0].x== -128.0
+    }
+}
+
+test "snapshot cannot retype a stationary map slot even after death" {
+    let art=Art { images:[blank(1,1)],ids:Map.new(),rgb:[],sky:0 }
+    for k in [72u64,88] {
+        let w=arena()
+        let p=player(0.0)
+        let seed:u64=0
+        let clock=spawn_clock(k,2,mut seed)
+        let target=create_actor(k,-128.0,0.0,spawn_z_at(k,0.0,128.0),0,true,clock)
+        place_actor(mut w,target)
+        let alive=save_text(w,p,77)
+        w.things[0]=create_actor(3004,-128.0,0.0,target.z,0,true,ActorClock { lastlook:0,tics:1,reaction:8 })
+        let forged=save_text(w,p,77)
+        w.things[0]=target
+        assert !restore(mut w,mut p,art,77,forged)
+        assert save_text(w,p,77)==alive
+        hurt(mut w,mut p,art,0,500)
+        let dead=save_text(w,p,77)
+        assert w.things[0].kind==0 && !restore(mut w,mut p,art,77,forged)
+        assert restore(mut w,mut p,art,77,alive) && w.things[0].kind==k
+        assert restore(mut w,mut p,art,77,dead) && w.things[0].kind==0
+    }
+}
+
+test "snapshot rejects changed ambush, static position and mobile clock without partial restore" {
+    let art=Art { images:[blank(1,1)],ids:Map.new(),rgb:[],sky:0 }
+    let w=arena()
+    let p=player(0.0)
+    let item=create_actor(2014,64.0,0.0,0.0,0,false,ActorClock { lastlook:0,tics:3,reaction:8 })
+    let guard=create_actor(3004,-128.0,0.0,0.0,0,true,ActorClock { lastlook:0,tics:2,reaction:8 })
+    place_actor(mut w,item); place_actor(mut w,guard)
+    let valid=save_text(w,p,84)
+    w.things[1].ambush=false
+    let flag=save_text(w,p,84)
+    w.things[1]=guard; w.things[0].x=0.0
+    let moved=save_text(w,p,84)
+    w.things[0]=item; w.things[1].clock.tics=100000
+    let timer=save_text(w,p,84)
+    w.things[1]=guard; w.things[0].mind.state=.Windup
+    let windup=save_text(w,p,84)
+    w.things[0]=item; p.hp=42
+    let before=save_text(w,p,84)
+    assert !restore(mut w,mut p,art,84,flag)
+    assert !restore(mut w,mut p,art,84,moved)
+    assert !restore(mut w,mut p,art,84,timer)
+    assert !restore(mut w,mut p,art,84,windup)
+    assert save_text(w,p,84)==before
+    w.things[0].kind=0
+    assert restore(mut w,mut p,art,84,valid) && w.things[0].kind==2014
+}
+
+test "snapshot binds same-kind slots to spawn order, not current positions" {
+    let art=Art { images:[blank(1,1)],ids:Map.new(),rgb:[],sky:0 }
+    let w=arena()
+    let p=player(0.0)
+    let clock=ActorClock { lastlook:0,tics:1,reaction:8 }
+    let one=create_actor(9,-192.0,0.0,0.0,0,false,clock)
+    let two=create_actor(9,-320.0,0.0,0.0,0,false,clock)
+    place_actor(mut w,one); place_actor(mut w,two)
+    let reversed=arena()
+    place_actor(mut reversed,two); place_actor(mut reversed,one)
+    let swapped=save_text(reversed,p,90)
+    let original=save_text(w,p,90)
+    assert !restore(mut w,mut p,art,90,swapped) && save_text(w,p,90)==original
+    w.skill=4
+    assert !restore(mut w,mut p,art,90,original)
+    w.skill=2
+    think(mut w,mut p,art)
+    assert w.things[0].x!=one.x
+    let moving=save_text(w,p,90)
+    for i in 0..3u64 { think(mut w,mut p,art) }
+    let expected=save_text(w,p,90)
+    assert restore(mut w,mut p,art,90,moving)
+    for i in 0..3u64 { think(mut w,mut p,art) }
+    assert save_text(w,p,90)==expected
+}
+
+test "snapshot cannot give a stationary target a live attack or timer" {
+    let art=Art { images:[blank(1,1)],ids:Map.new(),rgb:[],sky:0 }
+    for k in [72u64,88] {
+        let w=arena()
+        let p=player(0.0)
+        let seed:u64=0
+        let clock=spawn_clock(k,2,mut seed)
+        place_actor(mut w,create_actor(k,-128.0,0.0,spawn_z_at(k,0.0,128.0),0,false,clock))
+        let valid=save_text(w,p,11)
+        w.things[0].clock.tics=1
+        let timer=save_text(w,p,11)
+        w.things[0].clock.tics= -1; w.things[0].mind.state=.Windup
+        let attack=save_text(w,p,11)
+        assert restore(mut w,mut p,art,11,valid)
+        assert !restore(mut w,mut p,art,11,timer)
+        assert !restore(mut w,mut p,art,11,attack)
+        assert save_text(w,p,11)==valid
+    }
+}

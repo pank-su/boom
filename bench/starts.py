@@ -17,8 +17,11 @@ WADS = ['7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d',
         'a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b']
 
 
-def read_state(command, home):
+def read_state(command, home, idle):
     env = dict(os.environ, HOME=home, XDG_DATA_HOME=home, BOOM_COMPARE_START='1')
+    env.pop('BOOM_COMPARE_IDLE', None)
+    if idle:
+        env['BOOM_COMPARE_IDLE'] = '1'
     result = subprocess.run(command, cwd=home, env=env, capture_output=True, timeout=30, check=True)
     # Allow startup diagnostics only before the protocol: ACT+ SEC+ START.
     rows = {tag: [] for tag in FIELDS}
@@ -49,11 +52,11 @@ def read_state(command, home):
     return rows
 
 
-def compare(port, oracle, wad, level, skill, home):
+def compare(port, oracle, wad, level, skill, home, idle):
     warp = [str(int(level[3:]))] if level.startswith('MAP') else [level[1], level[3]]
     ref = read_state([oracle, '-iwad', wad, '-skill', str(skill), '-warp', *warp,
-                      '-nosound', '-nogui', '-noblit', '-nomouse'], home)
-    actual = read_state([port, wad, level, 'start', str(skill)], home)
+                      '-nosound', '-nogui', '-noblit', '-nomouse'], home, idle)
+    actual = read_state([port, wad, level, 'idle' if idle else 'start', str(skill)], home, idle)
     errors = {}
     for tag in FIELDS:
         if len(ref[tag]) != len(actual[tag]):
@@ -73,6 +76,7 @@ def main():
     for name in ('port', 'oracle', 'phase1', 'phase2'):
         parser.add_argument(name, type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument('--skill', type=int, choices=range(1, 6), default=3)
+    parser.add_argument('--idle', action='store_true', help='execute one all-zero command before comparing')
     args = parser.parse_args()
     rows = []
     groups = [[f'E{i}M{j}' for i in range(1, 5) for j in range(1, 10)], [f'MAP{i:02}' for i in range(1, 33)]]
@@ -81,9 +85,9 @@ def main():
             raise ValueError('Expected paired Freedoom 0.13.0 IWADs')
         for level in levels:
             with tempfile.TemporaryDirectory() as home:
-                rows.append(compare(args.port, args.oracle, wad, level, args.skill, home))
+                rows.append(compare(args.port, args.oracle, wad, level, args.skill, home, args.idle))
     failed = sum(bool(r['first_errors']) for r in rows)
-    print(json.dumps({'checked': len(rows), 'failed': failed, 'rows': rows}, indent=2))
+    print(json.dumps({'checked': len(rows), 'failed': failed, 'tics': int(args.idle), 'rows': rows}, indent=2))
     if failed or len(rows) != 68:
         raise SystemExit(1)
 

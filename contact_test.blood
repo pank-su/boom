@@ -1,0 +1,51 @@
+namespace doomport
+
+priv fn contact_room(code:u64) -> Level {
+    let w=empty_level()
+    for i in 0..2u64 {
+        w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:192,group:0,special:if i==1 { code } else { 0 },target:128.0 })
+        w.links.push([]); w.tracks.push(motion(.Idle,0.0,0.0,0.0,0)); w.leaves.push(i)
+    }
+    w.nodes.push(Node { x:0.0,y:0.0,dx:0.0,dy:1.0,right:32769,left:32768 })
+    w.x= -0.5
+    w
+}
+
+test "contact entry at pulse does not borrow destination sector before XY thinker" {
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    for k in [4u64,5,7,9,11,16] {
+        let w=contact_room(k)
+        let p=player(0.0)
+        step(mut w,mut p,art,50,0,0,false,false)
+        assert w.x>0.0 && p.hp==100 && w.found.len()==0 && !p.done
+        p.tic=32
+        step(mut w,mut p,art,0,0,0,false,false)
+        if k==9 { assert w.found.len()==1 && p.hp==100 }
+        else if k==5 { assert p.hp==90 }
+        else if k==7 { assert p.hp==95 }
+        else { assert p.hp==80 }
+    }
+}
+
+test "contact departure from acid on a pulse uses the origin sector" {
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let w=contact_room(5)
+    let p=player(0.0)
+    w.x=0.5
+    step(mut w,mut p,art,-50,0,0,false,false)
+    assert w.x<0.0 && p.hp==90
+    p.tic=32
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==90
+}
+
+test "contact landing moves Z after the floor check" {
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let w=contact_room(9)
+    let p=player(1.0)
+    w.x=0.5; p.body.ground=0; p.body.mz= -UNIT
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.z==0.0 && w.found.len()==0
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert w.found.len()==1
+}

@@ -3,11 +3,13 @@ namespace doomport
 
 @derive(Copy,std.Json)
 pub struct LampPhase { wait:u64,rising:bool }
+@derive(Copy,std.Json)
+pub struct SavedActor { slot:SpawnSlot, state:Thing }
 @derive(std.Json)
 pub struct Snapshot {
-    version:u64, origin:u64, x:f64,y:f64,yaw:f64, hero:Player,
-    things:Vec<Thing>, shots:Vec<Shot>, floors:Vec<f64>, ceilings:Vec<f64>,
-    lights:Vec<u64>, phases:Vec<LampPhase>, found:Vec<u64>, tracks:Vec<Motion>, actions:Vec<u64>
+    version:u64, origin:u64, skill:u64, x:f64,y:f64,yaw:f64, hero:Player,
+    things:Vec<SavedActor>, shots:Vec<Shot>, floors:Vec<f64>, ceilings:Vec<f64>,
+    heard:Vec<bool>,lights:Vec<u64>, phases:Vec<LampPhase>, found:Vec<u64>, tracks:Vec<Motion>, actions:Vec<u64>
 }
 @overflow(wrap)
 pub fn save_id(b:[u8],map:u64) -> u64 {
@@ -16,10 +18,12 @@ pub fn save_id(b:[u8],map:u64) -> u64 {
     h
 }
 pub fn save_text(w:Level,p:Player,id:u64) -> str {
-    let s=Snapshot { version:4,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],phases:[],found:[],tracks:[],actions:[] }
+    if w.slots.len()!=w.things.len() { return "" }
+    let s=Snapshot { version:6,heard:[],origin:id,skill:w.skill,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],phases:[],found:[],tracks:[],actions:[] }
+    for alarm in w.heard { s.heard.push(alarm) }
     for seen in w.found { s.found.push(seen) }
     for light in w.lamps { s.phases.push(LampPhase { wait:light.wait,rising:light.rising }) }
-    for t in w.things { s.things.push(t) }
+    for i in 0..w.things.len() { s.things.push(SavedActor { slot:w.slots[i],state:w.things[i] }) }
     for shot in w.shots { s.shots.push(shot) }
     for r in w.rooms { s.floors.push(r.low); s.ceilings.push(r.high); s.lights.push(r.light) }
     for motion_item in w.tracks { s.tracks.push(motion_item) }
@@ -30,8 +34,8 @@ priv fn safe_point(x:f64,y:f64,z:f64) -> bool {
     x.abs()<1000000.0 && y.abs()<1000000.0 && z.abs()<1000000.0
 }
 priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
-    if s.origin!=id || s.version!=4 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
-    if s.phases.len()!=w.lamps.len() || s.found.len()>w.rooms.len() { return false }
+    if s.origin!=id || s.version!=6 || s.skill!=w.skill || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
+    if s.heard.len()!=w.heard.len() || s.phases.len()!=w.lamps.len() || s.found.len()>w.rooms.len() { return false }
     let seen=Vec.filled<bool>(w.rooms.len(),false)
     for room in s.found {
         if room>=w.rooms.len() || w.rooms[room].special!=9 || seen[room] { return false }
@@ -53,7 +57,11 @@ priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
     if p.hp<0 || p.hp>200 || p.armor<0 || p.armor>200 || p.index>255 || p.tic>1000000000 || p.kills<0 || p.kills>10000000 { return false }
     if p.weapon<1 || p.weapon>9 || p.owned&(1u64<<p.weapon)==0 || p.bob.abs()>10000000.0 { return false }
     if p.bullets<0 || p.bullets>400 || p.shells<0 || p.shells>100 || p.cells<0 || p.cells>600 || p.rockets<0 || p.rockets>100 { return false }
-    for t in s.things {
+    if w.slots.len()!=s.things.len() { return false }
+    for i in 0..s.things.len() {
+        let t=s.things[i].state
+        if !valid_actor(w.slots[i],s.things[i].slot,t) { return false }
+        if t.mind.dir>8 || t.mind.phase>5 || t.mind.walk< -1000000 || t.mind.walk>15 { return false }
         if t.angle>4294967295 || t.clock.lastlook>3 || t.clock.tics< -1 || t.clock.tics>100000 || t.clock.reaction>100000 { return false }
         if t.pic>=a.images.len() || !safe_point(t.x,t.y,t.z) || t.hp>10000 || t.hp< -1000000 || t.delay<0 || t.delay>100000 { return false }
     }
@@ -72,6 +80,7 @@ pub fn restore(mut w:Level,mut p:Player,a:Art,id:u64,text:str) -> bool {
     if !allowed(w,s,a,id) { return false }
     p=s.hero
     w.x=s.x; w.y=s.y; w.yaw=s.yaw
+    for i in 0..w.heard.len() { w.heard[i]=s.heard[i] }
     w.found.clear()
     for seen in s.found { w.found.push(seen) }
     for i in 0..w.lamps.len() {
@@ -83,13 +92,22 @@ pub fn restore(mut w:Level,mut p:Player,a:Art,id:u64,text:str) -> bool {
         w.tracks[i]=s.tracks[i]
     }
     for i in 0..w.lines.len() { w.lines[i].action=s.actions[i] }
-    for i in 0..w.things.len() { w.things[i]=s.things[i] }
+    for i in 0..w.things.len() {
+        let slot=w.slots[i]
+        let t=s.things[i].state
+        w.things[i].kind=if t.kind==0 { 0 } else { slot.kind }
+        w.things[i].ambush=slot.ambush
+        w.things[i].x=t.x; w.things[i].y=t.y; w.things[i].z=t.z
+        w.things[i].angle=t.angle; w.things[i].hp=t.hp; w.things[i].pic=t.pic
+        w.things[i].clock=t.clock; w.things[i].mind=t.mind
+    }
     w.shots.clear()
     for shot in s.shots { w.shots.push(shot) }
     true
 }
 pub fn store_game(w:Level,p:Player,b:[u8],level:u64) -> bool needs { std.sys.Fs } {
     let text=save_text(w,p,save_id(b,level))
+    if text.len()==0 || text.len()>16777216 { return false }
     (try std.sys.Fs.write_atomic("boom-save.json",text)).is_ok()
 }
 pub fn load_game(mut w:Level,mut p:Player,a:Art,b:[u8],level:u64) -> bool needs { std.sys.Fs } {

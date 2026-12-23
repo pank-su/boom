@@ -39,7 +39,7 @@ pub fn radians(angle:u64) -> f64 { angle.to_f64()*std.f64.TAU/4294967296.0 }
 
 pub fn create_actor(kind:u64,x:f64,y:f64,z:f64,angle:u64,ambush:bool,clock:ActorClock) -> Thing {
     let hp=spawn_hp(kind)
-    Thing { kind,x,y,z,angle,ambush,clock,hp:if hp==0 { 1000 } else { hp },delay:0,pic:0 }
+    Thing { kind,x,y,z,angle,ambush,clock,mind:idle_mind(),hp:if hp==0 { 1000 } else { hp },delay:0,pic:0 }
 }
 pub fn shootable(t:Thing) -> bool { t.hp>0 && spawn_hp(t.kind)>0 }
 

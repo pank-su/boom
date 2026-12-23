@@ -99,6 +99,7 @@ pub fn thing_name(n:u64) -> u64 {
         2028 => tag("COLUA0"), 2035 => tag("BAR1A0"), 2048 => tag("AMMOA0"),
         2049 => tag("SBOXA0"), 8 => tag("BPAKA0"), 15 => tag("PLAYN0"),
         18 => tag("POSSL0"), 10 => tag("PLAYW0"), 48 => tag("ELECA0"),
+        2026=>tag("PMAPA0"),59=>tag("GOR2A0"),60=>tag("GOR4A0"),61=>tag("GOR3A0"),62=>tag("GOR5A0"),63=>tag("GOR1A0"),
         25=>tag("POL1A0"),26=>tag("POL6A0"),27=>tag("POL4A0"),28=>tag("POL2A0"),29=>tag("POL3A0"),
         30=>tag("COL1A0"),31=>tag("COL2A0"),32=>tag("COL3A0"),33=>tag("COL4A0"),35=>tag("CBRAA0"),36=>tag("COL5A0"),37=>tag("COL6A0"),
         41=>tag("CEYEA0"),42=>tag("FSKUA0"),43=>tag("TRE1A0"),44=>tag("TBLUA0"),45=>tag("TGRNA0"),46=>tag("TREDA0"),47=>tag("SMITA0"),
@@ -134,7 +135,13 @@ pub fn assets(b:[u8],d:[Lump],mut w:Level) -> Art {
         s.top=picture(a,s.top)
         s.bottom=picture(a,s.bottom)
     }
-    for t in mut w.things { t.pic=sprite(mut a,b,d,thing_name(t.kind)) }
+    for t in mut w.things {
+        let name=thing_name(t.kind)
+        t.pic=sprite(mut a,b,d,name)
+        if name!=0 && initial_tics(t.kind)>0 && (!shootable(t) || t.kind==2035) {
+            for i in 1..4u64 { let _=sprite(mut a,b,d,name+(i<<32)) }
+        }
+    }
     for n in ["PISGA0","PISGB0","PISGC0","PISGD0","PISFA0","STBAR","STARMS","STFST00","STTPRCNT","POSSL0","SPOSL0","TROOM0","SARGN0","SHTGA0","SHTGB0","SHTFA0","SHTFB0"] {
         let _ = sprite(mut a,b,d,tag(n))
     }

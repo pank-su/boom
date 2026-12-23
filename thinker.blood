@@ -1,0 +1,200 @@
+// GPL-2.0-or-later. Stateful single-player enemy behavior. Boss routines are incomplete.
+namespace doomport
+
+priv fn sight(w:Level,t:Thing,p:Player) -> bool {
+    let source=sector_at(w,t.x,t.y)
+    let target=sector_at(w,w.x,w.y)
+    let bit=source*w.rooms.len()+target
+    if bit/8<w.reject.len() && w.reject[bit/8].to_u64()&(1u64<<(bit&7))!=0 { return false }
+    let eye=t.z+actor_height(t.kind)*0.75
+    let bottom=p.z-eye
+    let top=bottom+56.0
+    let dx=w.x-t.x
+    let dy=w.y-t.y
+    let first=cell(w.grid,std.num.min(t.x,w.x),std.num.min(t.y,w.y))
+    let last=cell(w.grid,std.num.max(t.x,w.x),std.num.max(t.y,w.y))
+    let cols=w.grid.cols
+    for y in first/cols..=last/cols {
+        for x in first%cols..=last%cols {
+            for id in w.grid.cells[y*cols+x] {
+                let e=w.lines[id]
+                let frac=cross_at(e,t.x,t.y,dx,dy)
+                if frac<=0.0 || frac>=1.0 { continue }
+                if e.back==NONE || e.flags&4==0 { return false }
+                let a=w.rooms[w.sides[e.front].sector]
+                let b=w.rooms[w.sides[e.back].sector]
+                if a.low==b.low && a.high==b.high { continue }
+                let lo=std.num.max(a.low,b.low)
+                let hi=std.num.min(a.high,b.high)
+                if lo>=hi { return false }
+                if a.low!=b.low { bottom=std.num.max(bottom,(lo-eye)/frac) }
+                if a.high!=b.high { top=std.num.min(top,(hi-eye)/frac) }
+                if top<=bottom { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn to_player(w:Level,t:Thing) -> u64 {
+    bam(((w.x-t.x)*65536.0).round().to_i64(),((w.y-t.y)*65536.0).round().to_i64()).to_u64()
+}
+priv fn sees_player(w:Level,mut t:Thing,p:Player) -> bool {
+    if p.hp<=0 { return false }
+    let sector=sector_at(w,t.x,t.y)
+    if sector<w.heard.len() && w.heard[sector] && (!t.ambush || sight(w,t,p)) { return true }
+    // In a one-player game the scan pauses before slot zero when lastlook was one.
+    let skip=t.clock.lastlook==1
+    t.clock.lastlook=0
+    if skip { return false }
+    let delta=(to_player(w,t)+4294967296-t.angle)&4294967295
+    if delta>1073741824 && delta<3221225472 && approach_distance(t.x-w.x,t.y-w.y)>64.0 { return false }
+    sight(w,t,p)
+}
+
+// Sound can cross one sound-blocking line. Revisit via a cheaper path when needed.
+pub fn noise(mut w:Level) {
+    if w.rooms.len()==0 { return }
+    let start=sector_at(w,w.x,w.y)
+    let cost=Vec.filled<u64>(w.rooms.len(),2)
+    let queue:Vec<u64>=[]
+    queue.push(start); cost[start]=0
+    let at:u64=0
+    while at<queue.len() {
+        let room=queue[at]
+        at+=1
+        w.heard[room]=true
+        for i in w.links[room] {
+            let line=w.lines[i]
+            if line.back==NONE || line.flags&4==0 { continue }
+            let left=w.sides[line.front].sector
+            let dest=if left==room { w.sides[line.back].sector } else { left }
+            let price=cost[room]+(if line.flags&64!=0 { 1u64 } else { 0 })
+            if price>=cost[dest] { continue }
+            let a=w.rooms[room]
+            let b=w.rooms[dest]
+            if std.num.min(a.high,b.high)<=std.num.max(a.low,b.low) { continue }
+            cost[dest]=price
+            queue.push(dest)
+        }
+    }
+}
+priv fn has_claws(k:u64) -> bool { k==3001 || k==3002 || k==58 || k==3003 || k==69 || k==66 }
+priv fn can_fire(w:Level,t:Thing,mut p:Player,dist:f64) -> bool {
+    if t.kind==3002 || t.kind==58 || !sight(w,t,p) { return false }
+    if t.mind.retaliate { return true }
+    if t.clock.reaction>0 { return false }
+    let d=dist.floor().to_i64()-64
+    if !has_claws(t.kind) { d-=128 }
+    if t.kind==64 && d>896 { return false }
+    if t.kind==66 && d<196 { return false }
+    if t.kind==66 || t.kind==16 || t.kind==7 || t.kind==3006 { d=d>>1 }
+    let cap:i64=if t.kind==16 { 160 } else { 200 }
+    random(mut p.index)>=std.num.min(cap,d)
+}
+priv fn fire_at_player(mut w:Level,mut t:Thing,mut p:Player) {
+    let k=t.kind
+    let x=w.x-t.x
+    let y=w.y-t.y
+    let dist=approach_distance(x,y)
+    t.angle=to_player(w,t)
+    let aim=radians(t.angle)
+    if k==3004 || k==9 || k==65 || k==84 || k==7 {
+        let count:u64=if k==9 || k==7 { 3 } else { 1 }
+        for j in 0..count {
+            let r=random(mut p.index)
+            let offset=(r-random(mut p.index)).to_f64()*std.f64.TAU/4096.0
+            let amount=3*(1+random(mut p.index)%5)
+            let angle=aim+offset
+            let dx=angle.cos()
+            let dy=angle.sin()
+            if (x*dy-y*dx).abs()<=16.0*(dx.abs()+dy.abs()) && dist<2048.0 && sight(w,t,p) {
+                strike(w,mut p,t.x,t.y,amount)
+            }
+        }
+    } else if (has_claws(k) || k==3005) && dist<60.0 && sight(w,t,p) {
+        let roll=random(mut p.index)
+        let hit:i64=match k { 3001=>3*(1+roll%8),3002=>4*(1+roll%10),58=>4*(1+roll%10),3005=>10*(1+roll%6),66=>6*(1+roll%10),_=>10*(1+roll%8) }
+        strike(w,mut p,t.x,t.y,hit)
+    } else if k==3006 || k==64 {
+        if sight(w,t,p) && (dist<60.0 || k==64) { strike(w,mut p,t.x,t.y,20) }
+    } else if k!=3002 && k!=58 {
+        let missile=if k==16 { 5u64 } else { k }
+        let vz=(p.z-t.z)*speed_of(missile)/std.num.max(1.0,dist)
+        launch(mut w,missile,t.x,t.y,t.z+32.0,aim,vz,true)
+    }
+}
+pub fn windup_time(k:u64) -> i64 {
+    match k { 3001=>16,3002=>16,58=>16,3003=>16,69=>16,16=>6,7=>20,67=>20,68=>20,84=>20,64=>26,_=>10 }
+}
+pub fn recovery_time(k:u64) -> i64 {
+    match k { 3004=>16,9=>20,3001=>6,3005=>5,65=>4,7=>4,68=>4,_=>8 }
+}
+priv fn chase(w:Level,id:u64,mut t:Thing,mut p:Player) {
+    if t.clock.reaction>0 { t.clock.reaction-=1 }
+    turn_toward(mut t)
+    t.clock.tics=walk_time(t.kind)
+    t.mind.state=.Pursue
+    let d=approach_distance(w.x-t.x,w.y-t.y)
+    let claws=has_claws(t.kind) && d<60.0 && sight(w,t,p)
+    if claws || ((t.mind.walk==0 || w.skill==4) && can_fire(w,t,mut p,d)) {
+        t.mind.state=.Windup
+        t.mind.retaliate=false
+        t.angle=to_player(w,t)
+        t.clock.tics=windup_time(t.kind)
+        return
+    }
+    advance_chase(w,id,mut t,mut p.index)
+}
+pub fn item_phases(k:u64) -> u64 {
+    if initial_tics(k)<0 || k==23 { return 1 }
+    if k==2013 || k==2014 || k==2015 || k==2026 { return 6 }
+    if k==42 || k==70 { return 3 }
+    if k==49 || k==63 || k==41 || k==2022 || k==2024 || k==83 || k==85 || k==86 || (k>=44 && k<=46) || (k>=55 && k<=57) { return 4 }
+    2
+}
+pub fn item_time(k:u64,phase:u64) -> i64 {
+    if phase==1 && k==2018 { return 7 }
+    if phase==1 && k==26 { return 8 }
+    if k==49 || k==63 { return match phase { 1=>15,2=>8,3=>6,_=>10 } }
+    initial_tics(k)
+}
+priv fn cycle_item(mut t:Thing,a:Art) {
+    let k=t.kind
+    if k==23 { t.kind=0; t.pic=0; t.clock.tics= -1; return }
+    let bounce=k==2013 || k==2014 || k==2015 || k==2026
+    let twitch=k==49 || k==63
+    let phase=(t.mind.phase+1)%item_phases(k)
+    t.mind.phase=phase
+    t.clock.tics=item_time(k,phase)
+    let frame_no=if bounce && phase>3 { 6-phase } else if (twitch || k==41) && phase==3 { 1u64 } else { phase }
+    let id=picture(a,thing_name(k)+(frame_no<<32))
+    if id!=0 { t.pic=id }
+}
+pub fn think(mut w:Level,mut p:Player,a:Art) {
+    for id in 0..w.things.len() {
+        let t=w.things[id]
+        if t.kind==0 || t.clock.tics<0 || stationary_target(t.kind) { continue }
+        if t.clock.tics>1 { w.things[id].clock.tics-=1; continue }
+        if !shootable(t) || t.kind==2035 { cycle_item(mut t,a) }
+        else if t.mind.state==Behavior.Wait {
+            t.clock.tics=initial_tics(t.kind)
+            if sees_player(w,mut t,p) {
+                if t.kind==3004 || t.kind==9 || t.kind==65 || t.kind==3001 { let _=random(mut p.index) }
+                if t.kind==68 { t.mind.state=.Pursue; t.clock.tics=20 }
+                else { chase(w,id,mut t,mut p) }
+            }
+        } else if t.mind.state==Behavior.Windup {
+            fire_at_player(mut w,mut t,mut p)
+            t.mind.state=.Recover
+            t.clock.tics=recovery_time(t.kind)
+        } else if t.mind.state==Behavior.Recover {
+            t.mind.state=.Pursue
+            t.clock.tics=walk_time(t.kind)
+            if t.clock.reaction>0 { t.clock.reaction-=1 }
+            turn_toward(mut t)
+            if w.skill!=4 { redirect(w,id,mut t,mut p.index) }
+        } else { chase(w,id,mut t,mut p) }
+        w.things[id]=t
+    }
+}

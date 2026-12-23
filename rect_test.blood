@@ -1,0 +1,49 @@
+namespace doomport
+
+priv fn rect_wall(x:f64,y:f64,dy:f64) -> Edge {
+    Edge { ax:x,ay:y,dx:0.0,dy,front:0,back:NONE,len:dy,flags:1,action:0,group:0 }
+}
+priv fn rect_room(x:f64,y:f64,dy:f64) -> Level {
+    let w=empty_level()
+    w.rooms.push(Room { low:0.0, high:160.0, floor_pic:0,ceil_pic:0,light:192,group:0,special:0,target:160.0 })
+    w.leaves.push(0); w.links.push([]); w.heard.push(true)
+    w.lines.push(rect_wall(-384.0,-384.0,1.0))
+    w.lines.push(rect_wall(384.0,383.0,1.0))
+    w.lines.push(rect_wall(x,y,dy))
+    let g=make_grid(w.lines)
+    w.grid=move g
+    w
+}
+
+test "sight rectangle covers intermediate rows even with reversed endpoint columns" {
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let p=player(0.0)
+    for dx in [-300.0f64,300.0] {
+        for dy in [-300.0f64,300.0] {
+            for wall in [16.0f64,240.0] {
+                let w=rect_room(wall,-48.0,96.0)
+                w.x=dx; w.y=dy
+                let c=ActorClock { lastlook:0,tics:1,reaction:8 }
+                w.things.push(create_actor(9,-dx,-dy,0.0,0,true,c))
+                p.index=0
+                think(mut w,mut p,a)
+                if wall==16.0 { assert w.things[0].mind.state==Behavior.Wait && p.index==0 }
+                else { assert w.things[0].mind.state==Behavior.Pursue }
+            }
+        }
+    }
+}
+
+test "large pursuit box catches a short wall in the middle row" {
+    for wall in [136.0f64,148.0] {
+        let w=rect_room(wall,-8.0,16.0)
+        w.x=320.0; w.y=0.0
+        let t=create_actor(7,0.0,0.0,0.0,0,false,ActorClock { lastlook:0,tics:1,reaction:8 })
+        t.mind.walk=4
+        w.things.push(t)
+        let seed:u64=0
+        advance_chase(w,0,mut t,mut seed)
+        if wall==136.0 { assert t.x!=12.0 || t.y!=0.0 }
+        else { assert t.x==12.0 && t.y==0.0 }
+    }
+}

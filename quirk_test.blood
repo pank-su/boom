@@ -35,7 +35,7 @@ test "quirk maximum negative thrust stopped by thin one sided line" {
 
 test "quirk large negative step cannot pass through a barrel" {
     let w=test_room()
-    w.things.push(Thing { angle:0,ambush:false,clock:ActorClock { lastlook:0,tics: -1,reaction:0 }, x: -27.0,y:0.0,z:0.0,kind:2035,hp:20,delay:0,pic:0 })
+    w.things.push(Thing { mind:idle_mind(),angle:0,ambush:false,clock:ActorClock { lastlook:0,tics: -1,reaction:0 }, x: -27.0,y:0.0,z:0.0,kind:2035,hp:20,delay:0,pic:0 })
     let p=player(0.0)
     p.body.mx= -30*UNIT
     move_player(mut w,mut p,0,0,0)

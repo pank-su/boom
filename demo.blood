@@ -31,6 +31,6 @@ pub fn timedemo(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],trace:bool) ->
     }
     let elapsed=Sdl.now()-start
     if i!=b.len()-1 { return 2 }
-    std.sys.Stdio.write_out("frames=${(i-13)/4} ns=$elapsed checksum=$sum moving=$moving simulated=${p.tic} kills=${p.kills} hp=${p.hp}\n")?
+    std.sys.Stdio.write_out("frames=${(i-13)/4} ns=$elapsed checksum=$sum moving=$moving simulated=${p.tic} kills=${p.kills} hp=${p.hp} secrets=${w.found.len()}\n")?
     0
 }

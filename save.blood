@@ -1,11 +1,13 @@
 // GPL-2.0-or-later. BOOM snapshots, not vanilla .dsg files. Static map data stays in the IWAD.
 namespace doomport
 
+@derive(Copy,std.Json)
+pub struct LampPhase { wait:u64,rising:bool }
 @derive(std.Json)
 pub struct Snapshot {
     version:u64, origin:u64, x:f64,y:f64,yaw:f64, hero:Player,
     things:Vec<Thing>, shots:Vec<Shot>, floors:Vec<f64>, ceilings:Vec<f64>,
-    lights:Vec<u64>, tracks:Vec<Motion>, actions:Vec<u64>
+    lights:Vec<u64>, phases:Vec<LampPhase>, found:Vec<u64>, tracks:Vec<Motion>, actions:Vec<u64>
 }
 @overflow(wrap)
 pub fn save_id(b:[u8],map:u64) -> u64 {
@@ -14,7 +16,9 @@ pub fn save_id(b:[u8],map:u64) -> u64 {
     h
 }
 pub fn save_text(w:Level,p:Player,id:u64) -> str {
-    let s=Snapshot { version:2,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],tracks:[],actions:[] }
+    let s=Snapshot { version:3,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],phases:[],found:[],tracks:[],actions:[] }
+    for seen in w.found { s.found.push(seen) }
+    for light in w.lamps { s.phases.push(LampPhase { wait:light.wait,rising:light.rising }) }
     for t in w.things { s.things.push(t) }
     for shot in w.shots { s.shots.push(shot) }
     for r in w.rooms { s.floors.push(r.low); s.ceilings.push(r.high); s.lights.push(r.light) }
@@ -26,7 +30,19 @@ priv fn safe_point(x:f64,y:f64,z:f64) -> bool {
     x.abs()<1000000.0 && y.abs()<1000000.0 && z.abs()<1000000.0
 }
 priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
-    if s.origin!=id || s.version!=2 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
+    if s.origin!=id || s.version!=3 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
+    if s.phases.len()!=w.lamps.len() || s.found.len()>w.rooms.len() { return false }
+    let seen=Vec.filled<bool>(w.rooms.len(),false)
+    for room in s.found {
+        if room>=w.rooms.len() || w.rooms[room].special!=9 || seen[room] { return false }
+        seen[room]=true
+    }
+    for i in 0..s.phases.len() {
+        let kind=w.lamps[i].kind
+        let phase=s.phases[i]
+        let max_wait:u64=match kind { .Glow=>1,.Flash=>65,.Fast=>15,.Slow=>35,.Fire=>4 }
+        if phase.wait==0 || phase.wait>max_wait || (phase.rising && kind!=LampKind.Glow) { return false }
+    }
     let n=w.rooms.len()
     if s.floors.len()!=n || s.ceilings.len()!=n || s.lights.len()!=n || s.tracks.len()!=n { return false }
     if s.things.len()!=w.things.len() || s.shots.len()>512 || s.actions.len()!=w.lines.len() { return false }
@@ -55,6 +71,12 @@ pub fn restore(mut w:Level,mut p:Player,a:Art,id:u64,text:str) -> bool {
     if !allowed(w,s,a,id) { return false }
     p=s.hero
     w.x=s.x; w.y=s.y; w.yaw=s.yaw
+    w.found.clear()
+    for seen in s.found { w.found.push(seen) }
+    for i in 0..w.lamps.len() {
+        w.lamps[i].wait=s.phases[i].wait
+        w.lamps[i].rising=s.phases[i].rising
+    }
     for i in 0..w.rooms.len() {
         w.rooms[i].low=s.floors[i]; w.rooms[i].high=s.ceilings[i]; w.rooms[i].light=s.lights[i]
         w.tracks[i]=s.tracks[i]

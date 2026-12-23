@@ -1,0 +1,86 @@
+// GPL-2.0-or-later. Sector light thinkers from p_lights.c and P_SpawnSpecials.
+namespace doomport
+
+@derive(Eq,Copy)
+pub enum LampKind { Flash, Fast, Slow, Glow, Fire }
+@derive(Copy)
+pub struct Lamp { sector:u64, kind:LampKind, low:u64, high:u64, wait:u64, rising:bool }
+
+priv fn darkest_neighbor(w:Level,id:u64) -> u64 {
+    let low=w.rooms[id].light
+    for n in w.links[id] {
+        let line=w.lines[n]
+        if line.back==NONE || line.flags&4==0 { continue }
+        let left=w.sides[line.front].sector
+        let other=if left==id { w.sides[line.back].sector } else { left }
+        low=std.num.min(low,w.rooms[other].light)
+    }
+    low
+}
+
+priv fn light_kind(code:u64) -> Option<LampKind> {
+    if code==1 { return .Some(.Flash) }
+    if code==2 || code==4 || code==13 { return .Some(.Fast) }
+    if code==3 || code==12 { return .Some(.Slow) }
+    if code==8 { return .Some(.Glow) }
+    if code==17 { return .Some(.Fire) }
+    .None
+}
+
+// Iterate in sector order: even the starting countdown advances the simulation RNG.
+pub fn init_lights(mut w:Level,mut index:u64) {
+    for id in 0..w.rooms.len() {
+        let code=w.rooms[id].special
+        let .Some(kind)=light_kind(code) else { continue }
+        let high=w.rooms[id].light
+        let low=darkest_neighbor(w,id)
+        let wait:u64=1
+        if kind==LampKind.Fast || kind==LampKind.Slow {
+            if low==high { low=0 }
+            if code!=12 && code!=13 { wait=(random(mut index).to_u64()&7)+1 }
+        } else if kind==LampKind.Flash {
+            wait=(random(mut index).to_u64()&64)+1
+        } else if kind==LampKind.Fire {
+            low=std.num.min(65535u64,low+16)
+            wait=4
+        }
+        w.lamps.push(Lamp { sector:id,kind,low,high,wait,rising:false })
+        if code!=4 { w.rooms[id].special=0 }
+    }
+}
+
+priv fn change_light(mut lamp:Lamp,value:u64,mut index:u64) -> u64 {
+    if lamp.kind==LampKind.Glow {
+        if lamp.rising {
+            if value+8>=lamp.high { lamp.rising=false; return value }
+            return value+8
+        }
+        if value<=lamp.low+8 { lamp.rising=true; return value }
+        return value-8
+    }
+    if lamp.wait>1 { lamp.wait-=1; return value }
+    if lamp.kind==LampKind.Flash {
+        let dark=value==lamp.high
+        let mask:u64=if dark { 7 } else { 64 }
+        lamp.wait=(random(mut index).to_u64()&mask)+1
+        return if dark { lamp.low } else { lamp.high }
+    }
+    if lamp.kind==LampKind.Fire {
+        let amount=(random(mut index).to_u64()&3)*16
+        lamp.wait=4
+        if value<lamp.low+amount || lamp.high<amount { return lamp.low }
+        return lamp.high-amount
+    }
+    if value==lamp.low { lamp.wait=5; return lamp.high }
+    lamp.wait=if lamp.kind==LampKind.Fast { 15 } else { 35 }
+    lamp.low
+}
+
+pub fn tick_lights(mut w:Level,mut index:u64) {
+    for lamp in mut w.lamps {
+        let id=lamp.sector
+        let current=w.rooms[id].light
+        let value=change_light(mut lamp,current,mut index)
+        w.rooms[id].light=value
+    }
+}

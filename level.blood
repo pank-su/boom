@@ -16,6 +16,7 @@ pub struct Thing { x: f64, y: f64, kind: u64, hp: i64, delay: i64, z: f64, pic: 
 @derive(Copy)
 pub struct Node { x:f64,y:f64,dx:f64,dy:f64,right:u64,left:u64 }
 pub struct Level {
+    lamps:Vec<Lamp>, found:Vec<u64>,
     blocks:Option<Grid>, tracks:Vec<Motion>, specials:Vec<u64>, warps:Vec<Destination>,
     shots:Vec<Shot>, grid:Grid, nodes: Vec<Node>, leaves: Vec<u64>,
     x: f64, y: f64, yaw: f64, lines: Vec<Edge>, rooms: Vec<Room>, sides: Vec<Side>,
@@ -63,7 +64,7 @@ pub fn sector_at(w: Level, x: f64, y: f64) -> u64 {
     id
 }
 pub fn empty_level() -> Level {
-    Level { blocks:.None, tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+    Level { lamps:[], found:[], blocks:.None, tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
 }
 pub fn spawn_allowed(kind:u64,flags:u64,skill:u64,no_monsters:bool) -> bool {
     if kind<=4 || kind==11 || flags&16!=0 || skill>4 { return false }

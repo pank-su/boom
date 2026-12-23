@@ -38,6 +38,7 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
     std.sys.Stdio.write_out("lines=${world.lines.len()} sectors=${world.rooms.len()} start=${world.x.to_i64()},${world.y.to_i64()}\n")?
     let p=player(world.rooms[sector_at(world,world.x,world.y)].low)
     p.body=body_at(p.z,world.yaw)
+    init_lights(mut world,mut p.index)
     let f=frame()
     if mode=="savetest" {
         if std.sys.Fs.exists("boom-save.json")? { return 12 }
@@ -68,6 +69,8 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
                 if status==9 { p=player(spawn_z) }
                 else { p.invul=0; p.suit=0; p.visor=0; p.blur=0; p.berserk=false; p.done=false; p.secret=false; p.z=spawn_z; p.keys=0; p.cooldown=0 }
                 p.body=body_at(spawn_z,world.yaw)
+                p.tic=0
+                init_lights(mut world,mut p.index)
             }
         }
         else if replay && path.len()>0 { timedemo(mut world,mut p,mut f,art,external,mode=="trace")? }

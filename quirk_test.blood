@@ -1,0 +1,65 @@
+namespace doomport
+
+priv fn test_room() -> Level {
+    let w=empty_level()
+    w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:192,group:0,special:0,target:128.0 })
+    w.leaves.push(0)
+    w
+}
+
+test "quirk odd positive step loses low bit but negative retains it" {
+    let w=test_room()
+    let p=player(0.0)
+    p.body.mx=20*UNIT+1
+    move_player(mut w,mut p,0,0,0)
+    assert w.x==20.0
+    w.x=0.0
+    p.body.mx= -20*UNIT-1
+    move_player(mut w,mut p,0,0,0)
+    assert (w.x*65536.0).to_i64()== -20*UNIT-1
+}
+
+test "quirk maximum negative thrust stopped by thin one sided line" {
+    let w=test_room()
+    w.lines.push(Edge { ax: -18.0,ay: -64.0,dx:0.0,dy:128.0,front:0,back:NONE,len:128.0,flags:1,action:0,group:0 })
+    let g=make_grid(w.lines)
+    w.grid=move g
+    let p=player(0.0)
+    p.body.mx= -60*UNIT
+    move_player(mut w,mut p,0,0,0)
+    assert w.x>= -2.0 && w.x<0.0 && p.body.mx==0
+    let x=w.x
+    move_player(mut w,mut p,0,0,0)
+    assert w.x==x
+}
+
+test "quirk large negative step cannot pass through a barrel" {
+    let w=test_room()
+    w.things.push(Thing { x: -27.0,y:0.0,z:0.0,kind:2035,hp:20,delay:0,pic:0 })
+    let p=player(0.0)
+    p.body.mx= -30*UNIT
+    move_player(mut w,mut p,0,0,0)
+    assert w.x==0.0
+    w.things[0].kind=0
+    move_player(mut w,mut p,0,0,0)
+    assert w.x< -20.0
+}
+
+test "quirk diagonal wall blocks both sides, front projects, back stairsteps" {
+    let w=test_room()
+    let e=Edge { ax: -64.0,ay: -64.0,dx:128.0,dy:128.0,front:0,back:NONE,len:181.01933598375618,flags:1,action:0,group:0 }
+    w.lines.push(e)
+    let g=make_grid(w.lines)
+    w.grid=move g
+    let p=player(0.0)
+    w.x=0.0; w.y=40.0
+    assert line_back(e,w.x,w.y) && opening(w,10.0,30.0,0).solid
+    p.body.mx=10*UNIT; p.body.my= -10*UNIT
+    move_player(mut w,mut p,0,0,0)
+    assert w.x==0.0 && w.y==40.0
+    w.x=40.0; w.y=0.0
+    assert !line_back(e,w.x,w.y) && opening(w,30.0,10.0,0).solid
+    p.body.mx= -10*UNIT; p.body.my=10*UNIT
+    move_player(mut w,mut p,0,0,0)
+    assert w.x<40.0 && w.y>0.0 && w.x-w.y>=32.0
+}

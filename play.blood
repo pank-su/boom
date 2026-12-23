@@ -65,10 +65,11 @@ pub fn strike(w:Level,mut p:Player,x:f64,y:f64,amount:i64) {
     let force=amount*(UNIT>>3)
     p.body.mx+=fixed_product(force,sine_bin(angle+2048))
     p.body.my+=fixed_product(force,sine_bin(angle))
-    damage(mut p,amount)
+    let exit_floor=w.rooms.len()>0 && w.rooms[sector_at(w,w.x,w.y)].special==11
+    damage(mut p,if exit_floor { std.num.min(amount,p.hp-1) } else { amount })
 }
 pub fn damage(mut p:Player,amount:i64) {
-    if p.invul>0 { return }
+    if p.invul>0 || amount<=0 { return }
     let soak=std.num.min(p.armor,if p.blue { amount/2 } else { amount/3 })
     p.armor-=soak
     if p.armor==0 { p.blue=false }
@@ -132,10 +133,32 @@ pub fn pickup(mut p:Player,kind:u64) -> bool {
     p.bonus=5; p.sound=tag("DSITEMUP")
     true
 }
+// P_PlayerInSpecialSector runs before horizontal motion and power expiry.
+priv fn touch_floor(mut w:Level,mut p:Player) {
+    let id=sector_at(w,w.x,w.y)
+    let r=w.rooms[id]
+    if p.z!=r.low { return }
+    let pulse=(p.tic&31)==0
+    if r.special==5 || r.special==7 {
+        if pulse && p.suit==0 { damage(mut p,if r.special==5 { 10 } else { 5 }) }
+    } else if r.special==4 || r.special==16 {
+        let exposed=p.suit==0 || random(mut p.index)<5
+        if exposed && pulse { damage(mut p,20) }
+    } else if r.special==9 {
+        for seen in w.found { if seen==id { return } }
+        w.found.push(id)
+    } else if r.special==11 {
+        let amount=std.num.min(20i64,p.hp-1)
+        if pulse { damage(mut p,amount) }
+        if p.hp<=10 { p.done=true; p.secret=false }
+    }
+}
 pub fn step(mut w:Level,mut p:Player,a:Art,forward:i64,strafe:i64,turn:i64,shoot:bool,use_key:bool) {
     p.sound=0
     if p.hp<=0 || p.done { return }
+    touch_floor(mut w,mut p)
     p.tic+=1
+    if p.done || p.hp<=0 { return }
     if p.invul>0 { p.invul-=1 }
     if p.suit>0 { p.suit-=1 }
     if p.blur>0 { p.blur-=1 }
@@ -145,8 +168,6 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:i64,strafe:i64,turn:i64,shoot
     if p.bonus>0 { p.bonus-=1 }
     tick_motion(mut w)
     move_player(mut w,mut p,forward,strafe,turn)
-    let sec=w.rooms[sector_at(w,w.x,w.y)]
-    if p.suit==0 && p.tic%32==0 && (sec.special==5 || sec.special==7 || sec.special==16) { damage(mut p,5) }
     if use_key { interact(mut w,mut p) }
     missiles(mut w,mut p,a)
     if shoot { attack(mut w,mut p,a) }
@@ -183,4 +204,5 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:i64,strafe:i64,turn:i64,shoot
         }
         w.things[i]=t
     }
+    tick_lights(mut w,mut p.index)
 }

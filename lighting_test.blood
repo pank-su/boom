@@ -1,0 +1,144 @@
+namespace doomport
+
+priv fn test_lamp(special:u64,bright:u64,dark:u64) -> Level {
+    let w=empty_level()
+    for value in [bright,dark] {
+        w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:value,group:0,special:0,target:128.0 })
+        w.links.push([0])
+        w.tracks.push(motion(.Idle,0.0,0.0,0.0,0))
+    }
+    w.rooms[0].special=special
+    w.lines.push(Edge { ax:0.0,ay:0.0,dx:1.0,dy:0.0,front:0,back:1,len:1.0,flags:4,action:0,group:0 })
+    for i in 0..2u64 { w.sides.push(Side { x:0.0,y:0.0,top:0,bottom:0,mid:0,sector:i }) }
+    w.leaves.push(0)
+    w
+}
+
+test "sector damage uses level time before movement, z contact and the last suit tic" {
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let p=player(0.0)
+    let w=test_lamp(5,192,144)
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==90
+    for i in 0..31u64 { step(mut w,mut p,art,0,0,0,false,false) }
+    assert p.hp==90
+    p.suit=1
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==90 && p.suit==0
+    w.rooms[0].special=7
+    p.tic=64; p.z=1.0; p.body.z=UNIT
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==90
+    p.tic=96; p.z=0.0; p.body.z=0
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==85
+}
+
+test "suit leak consumes RNG even between hazard pulses" {
+    let p=player(0.0)
+    let w=test_lamp(4,192,144)
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    p.suit=100; p.tic=1
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==100 && p.index==1
+    p.tic=32; p.index=255
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==80 && p.index==0
+}
+
+test "exit sector leaves a survivor at one point and requests the ordinary route" {
+    let p=player(0.0)
+    let w=test_lamp(11,192,144)
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    p.hp=14
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert p.hp==1 && p.done && !p.secret
+}
+
+test "secrets count once per visit history and can be restored before discovery" {
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let p=player(0.0)
+    let w=test_lamp(9,192,144)
+    let before=save_text(w,p,37)
+    for i in 0..3u64 { step(mut w,mut p,art,0,0,0,false,false) }
+    assert w.found.len()==1 && w.found[0]==0
+    let after=save_text(w,p,37)
+    assert restore(mut w,mut p,art,37,before) && w.found.len()==0
+    assert restore(mut w,mut p,art,37,after) && w.found.len()==1
+    step(mut w,mut p,art,0,0,0,false,false)
+    assert w.found.len()==1
+    w.found.push(1)
+    let bad=save_text(w,p,37)
+    w.found.clear()
+    assert !restore(mut w,mut p,art,37,bad) && w.found.len()==0
+}
+
+test "invalid lamp countdown cannot partially replace a live slot" {
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let p=player(0.0)
+    let w=test_lamp(13,192,144)
+    init_lights(mut w,mut p.index)
+    w.lamps[0].wait=0
+    let bad=save_text(w,p,9)
+    p.hp=36; w.lamps[0].wait=15
+    assert !restore(mut w,mut p,art,9,bad) && p.hp==36 && w.lamps[0].wait==15
+}
+
+test "save restores flicker phase, direction and RNG, not just brightness" {
+    let art=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let p=player(0.0)
+    let w=test_lamp(1,192,144)
+    w.rooms[1].special=8
+    init_lights(mut w,mut p.index)
+    tick_lights(mut w,mut p.index)
+    let text=save_text(w,p,81)
+    let wait=w.lamps[0].wait
+    let rising=w.lamps[1].rising
+    for i in 0..7u64 { tick_lights(mut w,mut p.index) }
+    assert restore(mut w,mut p,art,81,text)
+    assert w.lamps[0].wait==wait && w.lamps[1].rising==rising && p.index==2
+    for i in 0..6u64 { tick_lights(mut w,mut p.index) }
+    assert w.rooms[0].light==192 && p.index==3
+}
+
+test "synchronized fast strobe starts immediately and needs no random numbers" {
+    let w=test_lamp(13,192,192)
+    let seed:u64=0
+    init_lights(mut w,mut seed)
+    tick_lights(mut w,mut seed)
+    assert w.rooms[0].light==0 && w.rooms[0].special==0
+    for i in 0..14u64 { tick_lights(mut w,mut seed) }
+    assert w.rooms[0].light==0
+    tick_lights(mut w,mut seed)
+    assert w.rooms[0].light==192
+    for i in 0..5u64 { tick_lights(mut w,mut seed) }
+    assert w.rooms[0].light==0 && seed==0
+}
+
+test "broken light uses bit masks rather than modulo, glow reverses before its endpoints" {
+    let w=test_lamp(1,192,144)
+    let seed:u64=0
+    init_lights(mut w,mut seed)
+    tick_lights(mut w,mut seed)
+    assert w.rooms[0].light==144 && seed==2 && w.lamps[0].wait==6
+    for i in 0..6u64 { tick_lights(mut w,mut seed) }
+    assert w.rooms[0].light==192 && seed==3 && w.lamps[0].wait==65
+    let g=test_lamp(8,192,168)
+    init_lights(mut g,mut seed)
+    for expected in [184u64,176,176,184,184,176] {
+        tick_lights(mut g,mut seed)
+        assert g.rooms[0].light==expected
+    }
+    assert seed==3
+}
+
+test "fire flicker runs every fourth tick; slime strobe keeps hazard" {
+    let w=test_lamp(17,192,144)
+    let seed:u64=0
+    init_lights(mut w,mut seed)
+    for i in 0..8u64 { tick_lights(mut w,mut seed) }
+    assert seed==2 && w.rooms[0].light==176
+    let g=test_lamp(4,192,144)
+    init_lights(mut g,mut seed)
+    assert seed==3 && g.lamps[0].wait==5 && g.rooms[0].special==4
+}

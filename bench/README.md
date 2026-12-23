@@ -1,6 +1,44 @@
 # BOOM benchmarks
 
-## ThinLTO enabled for all six engines
+## Native: actor visibility and incremental room updates
+
+Astra measured six ThinLTO builds on an eight-core Apple M1 Pro. BOOM led on full process time in all four cases. For the interval between completed views, three cases favored BOOM by 7.82–36.55%. The shorter MAP03 run was a close call: the ranking changed on repetition.
+
+[Raw six-engine series and repeat](results/m1-pro-visibility.json) · [Paired BOOM runs](results/visibility-pairs.json) · [Reproduce](six.md#all-six-with-thinlto)
+
+**Primary experiment.** Median milliseconds across 54 measurements per engine per input. The window starts after the first view and ends after the last. Saved = 1 − BOOM / Chocolate Doom, using unrounded medians. Chocolate Doom was the closest competitor in every row.
+
+| Map | Commands | Intervals | BOOM | Chocolate Doom | doomgeneric | Woof | PrBoom+ | DSDA-Doom | Saved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E1M6 | 350 | 349 | 30.270 | 47.706 | 77.793 | 101.053 | 76.979 | 78.358 | 36.55% |
+| MAP03 | 350 | 349 | 23.158 | 23.751 | 52.426 | 41.254 | 37.300 | 38.011 | 2.50% |
+| MAP22 | 350 | 349 | 20.681 | 23.470 | 51.462 | 39.110 | 36.797 | 38.888 | 11.88% |
+| MAP03 | 700 | 699 | 48.465 | 52.575 | 110.147 | 92.943 | 84.621 | 85.409 | 7.82% |
+
+BOOM won 195/216 windows and 215/216 whole-process rounds. **Short MAP03 repeat:** another 54 rounds with the same binaries favored Chocolate Doom (23.765 ms vs 23.850 ms). Pooling all 108 raw observations per engine gives 23.626 ms for BOOM and 23.754 ms for Chocolate Doom; BOOM won 63/108. The 0.54% pooled advantage is not a stable lead. With the repeat included there were 1,620 measured launches. BOOM won 221/270 windows and 268/270 process comparisons. The longer MAP03 run contains the shorter prefix.
+
+All ports drew 320×200 views for the full input with sound and presentation off. BOOM completed each join and HUD before the timestamp; the controls timestamped the return of `R_RenderPlayerView`. These are not identical simulations. For instance, BOOM finished E1M6 with 64 HP and the controls with 100 HP. The numbers do not measure display FPS or rank programming languages.
+
+**Changes vs the preceding BOOM.** The player sector is looked up once per thinker pass. The REJECT matrix can rule out a sight line before angle calculations, without bypassing hearing or changing lastlook. A worker receives the full room list once per level, then just changed heights, lights and surface IDs. Sector preparation stays outside the inlined column path. A separate alternating A/B comparison won 104/144 windows and reduced median time by 1.46–2.65% per input. The six-lane experiment was slower and is not included in the build.
+
+**Correctness checks.** Clean builds passed 106 Blood and 12 Python tests. Both native rendering modes reproduced 1,400 distinct frame positions byte for byte. Actor and weapon traces, save bytes, a separate 420-frame recording and PCM matched the previous BOOM. Native smoke and replay checks covered pool widths 1, 2, 3, 4, 5, 6, 8 and 12. The WebAssembly build started all 68 maps and matched the previous build on 350 steps each on four maps, including audio.
+
+## Browser: BOOM vs BLOOM
+
+[Chrome timings and hashes](results/chrome-bloom.json) compare this local BOOM build with the [BLOOM](https://github.com/R44VC0RP/bloom/tree/18a62818bd911354dfeb159e6ab0f2c1d4730620) WebAssembly binary on one shareware DOOM 1.9 E1M1 map, skill index 2. This is separate from the native Freedoom experiment. It does not measure a deployed BOOM update.
+
+| 350 active tics | BOOM, ms | BLOOM, ms | BLOOM / BOOM |
+|---|---:|---:|---:|
+| still | 70.25 | 325.20 | 4.63× |
+| turn | 62.30 | 297.25 | 4.77× |
+| moveFire | 66.40 | 296.65 | 4.47× |
+| still + canvas | 126.10 | 329.60 | 2.61× |
+| turn + canvas | 118.00 | 301.45 | 2.56× |
+| moveFire + canvas | 122.15 | 301.95 | 2.47× |
+
+Chrome 159, one warmup then 12 alternating pairs per row. BOOM won 72/72. Both programs rendered every tic and produced sound. The canvas rows include pixel conversion as used by each host and an OffscreenCanvas copy. No display sync, page loading or audio playback. BOOM generates 22.05 kHz mono; BLOOM generates 44.1 kHz stereo. Similar commands do not produce identical paths: both spent 15 bullets in moveFire, but final health differed (101 vs 100).
+
+## Historical: matched ThinLTO before visibility changes
 
 Astra rebuilt the five controls with Apple Clang ThinLTO, then compared them with the native Blood ThinLTO build on an eight-core Apple M1 Pro. BOOM led on three of four inputs between rendered views and on all four when including startup and shutdown. The exception was **MAP03 at 350 commands**. Over 349 intervals BOOM took 0.205 ms more than Chocolate Doom, and won 24 of 54 rounds. This supersedes the earlier mixed-flag comparison below.
 
@@ -13,9 +51,9 @@ Astra rebuilt the five controls with Apple Clang ThinLTO, then compared them wit
 | MAP22 | 350 | 349 | 21.220 | 23.273 | 51.165 | 38.977 | 36.611 | 38.805 | 8.83% |
 | MAP03 | 700 | 699 | 49.621 | 52.428 | 110.085 | 92.839 | 84.423 | 85.244 | 5.35% |
 
-[Current run](results/m1-pro-all-thin.json) · [Before the scheduler change](results/m1-pro-all-thin-before.json) · [Paired BOOM measurements](results/merge-cost-pairs.json) · [Reproduction steps](six.md#all-six-with-thinlto)
+[Earlier run](results/m1-pro-all-thin.json) · [Before the scheduler change](results/m1-pro-all-thin-before.json) · [Paired BOOM measurements](results/merge-cost-pairs.json) · [Reproduction steps](six.md#all-six-with-thinlto)
 
-**Protocol.** Each six-engine run includes 1,296 measured launches, not counting warmups. In the new run BOOM won 170 of 216 view windows and 215 of 216 whole-process rounds. The longer MAP03 run includes the shorter prefix. Its first series favored Chocolate Doom, and the next two favored BOOM. No series were discarded. BOOM measures after worker joins and HUD drawing, while controls timestamp the return from `R_RenderPlayerView`. Audio and presentation are off. All programs completed the same number of 320×200 views on the same input but did not simulate the same state. On E1M6, for instance, BOOM finished with 64 HP and the controls with 100 HP. This is not a universal ranking.
+**Protocol.** Each six-engine run includes 1,296 measured launches, not counting warmups. In that run BOOM won 170 of 216 view windows and 215 of 216 whole-process rounds. The longer MAP03 run includes the shorter prefix. Its first series favored Chocolate Doom, and the next two favored BOOM. No series were discarded. BOOM measures after worker joins and HUD drawing, while controls timestamp the return from `R_RenderPlayerView`. Audio and presentation are off. All programs completed the same number of 320×200 views on the same input but did not simulate the same state. On E1M6, for instance, BOOM finished with 64 HP and the controls with 100 HP. This is not a universal ranking.
 
 **Change.** The thread drawing the first strip also assembles the image. When balancing five lanes, BOOM now adds 1/32 of total measured drawing time to the caller’s cost estimate. This changes only the next frame’s strip widths. In a separate alternating comparison BOOM reduced median view time by 1.55% on short MAP03. Across four inputs it won 93 of 144 pairs, a small improvement rather than a consistent win on every launch.
 

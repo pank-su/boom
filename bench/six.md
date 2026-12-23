@@ -63,11 +63,9 @@ git -C "$tmp/dsda" checkout --detach 5a2f7208b4d69fae3f8f228c5c892569328f2ff5
 CMAKE_PREFIX_PATH="$prefix" python3 bench/boom_family.py dsda-doom "$tmp/dsda" "$tmp/ds-ref"
 ```
 
-## Measurements
-
 ## All six with ThinLTO
 
-For [the matched build comparison](results/m1-pro-all-thin.json), use `sh build.sh` for BOOM. Follow the dependency and checkout steps below, then run this block in the same shell after all paths exist. These additional builds go to new directories. The classic script calls Clang directly for doomgeneric, so the temporary copy below adds the explicit compiler argument; environment flags alone would not change it. The CMake programs use the same release options as before plus `-flto=thin` at compile and link time. Platform libraries are not rebuilt with these settings.
+For [the visibility comparison](results/m1-pro-visibility.json), use `sh build.sh` for BOOM. Follow the dependency and checkout steps above, then run this block in the same shell after all paths exist. These additional builds go to new directories. The classic script calls Clang directly for doomgeneric, so the temporary copy below adds the explicit compiler argument; environment flags alone would not change it. The CMake programs use the same release options as before plus `-flto=thin` at compile and link time. Platform libraries are not rebuilt with these settings.
 
 ```sh
 mkdir "$tmp/equal"
@@ -89,8 +87,9 @@ PY
   CMAKE_PREFIX_PATH="$prefix" python3 -B bench/boom_family.py dsda-doom "$tmp/dsda" "$tmp/equal/dsda"
 )
 mkdir "$tmp/equal/results"
-for series in 1 2 3; do
+for series in 1 2 3 4 5 6; do
   for fixture in MAP03:350 E1M6:350 MAP22:350 MAP03:700; do
+    if [ "$series" -gt 3 ] && [ "$fixture" != MAP03:350 ]; then continue; fi
     map=${fixture%:*}; n=${fixture#*:}
     if [ "$map" = E1M6 ]; then wad=$WAD1; else wad=$WAD2; fi
     python3 -B bench/run.py --checked-classic --frame-window --immediate --level "$map" --commands "$n" \
@@ -101,7 +100,7 @@ for series in 1 2 3; do
 done
 ```
 
-Run without concurrent builds. Use `ninja -C BUILD_DIR -t commands TARGET` to verify `-flto=thin` on compilation and final linking. Each invocation rotates the six engines through all starting positions three times after warmup. Concatenate the three `view_ns` arrays per input and engine before taking the median. Divide by one million to get milliseconds over the **entire** window. Repeat separately for `wall_ns`. The previous BOOM used exactly the same controls. For an isolated A/B test of BOOM, use 36 alternating pairs per input after one BA warmup. Verify count, health, movement, checksum and all remaining output after stripping the two elapsed values.
+Run without concurrent builds. Use `ninja -C BUILD_DIR -t commands TARGET` to verify `-flto=thin` on compilation and final linking. Each invocation rotates the six engines through all starting positions three times after warmup. Concatenate the first three `view_ns` arrays per input and engine before taking the median. On MAP03-350, report series 4–6 separately, then pool all six arrays for this input. Divide by one million to get milliseconds over the **entire** window. Repeat separately for `wall_ns`. The previous BOOM used exactly the same controls. For an isolated A/B test of BOOM, use 36 alternating pairs per input after one BA warmup. Verify count, health, movement, checksum and all remaining output after stripping the two elapsed values.
 
 ### Historical mixed-flag builds
 

@@ -3,13 +3,14 @@ namespace doomport
 
 @derive(Copy,std.Json)
 pub struct Player {
+    body:Body,
     blue:bool,invul:u64,suit:u64,berserk:bool,blur:u64,visor:u64,
     z:f64, hp:i64, armor:i64, bullets:i64, shells:i64, rockets:i64, cells:i64, pack:bool, weapon:u64, owned:u64,
     cooldown:i64, pain:i64, bonus:i64, kills:i64, index:u64, tic:u64, sound:u64,
     keys:u64, done:bool, secret:bool, bob:f64
 }
 pub fn player(z:f64) -> Player {
-    Player { blue:false,invul:0,suit:0,berserk:false,blur:0,visor:0,z,hp:100,armor:0,bullets:50,shells:0,rockets:0,cells:0,pack:false,weapon:2,owned:6,cooldown:0,pain:0,bonus:0,kills:0,index:0,tic:0,sound:0,keys:0,done:false,secret:false,bob:0.0 }
+    Player { body:body_at(z,0.0),blue:false,invul:0,suit:0,berserk:false,blur:0,visor:0,z,hp:100,armor:0,bullets:50,shells:0,rockets:0,cells:0,pack:false,weapon:2,owned:6,cooldown:0,pain:0,bonus:0,kills:0,index:0,tic:0,sound:0,keys:0,done:false,secret:false,bob:0.0 }
 }
 pub fn passable(flags:u64,from_z:f64,low:f64,high:f64) -> bool {
     flags&1==0 && low-from_z<=24.0 && high-std.num.max(from_z,low)>=56.0
@@ -56,6 +57,15 @@ pub fn can_step(w:Level,x:f64,y:f64,px:f64,py:f64,z:f64) -> bool {
         }
     }
     true
+}
+// P_DamageMobj: armor reduces health loss, not the impulse. Apply before god sphere checks.
+pub fn strike(w:Level,mut p:Player,x:f64,y:f64,amount:i64) {
+    if amount<=0 || p.hp<=0 { return }
+    let angle=bam(((w.x-x)*65536.0).round().to_i64(),((w.y-y)*65536.0).round().to_i64())>>19
+    let force=amount*(UNIT>>3)
+    p.body.mx+=fixed_product(force,sine_bin(angle+2048))
+    p.body.my+=fixed_product(force,sine_bin(angle))
+    damage(mut p,amount)
 }
 pub fn damage(mut p:Player,amount:i64) {
     if p.invul>0 { return }
@@ -122,7 +132,7 @@ pub fn pickup(mut p:Player,kind:u64) -> bool {
     p.bonus=5; p.sound=tag("DSITEMUP")
     true
 }
-pub fn step(mut w:Level,mut p:Player,a:Art,forward:f64,strafe:f64,turn:f64,shoot:bool,use_key:bool) {
+pub fn step(mut w:Level,mut p:Player,a:Art,forward:i64,strafe:i64,turn:i64,shoot:bool,use_key:bool) {
     p.sound=0
     if p.hp<=0 || p.done { return }
     p.tic+=1
@@ -133,22 +143,9 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:f64,strafe:f64,turn:f64,shoot
     if p.cooldown>0 { p.cooldown-=1 }
     if p.pain>0 { p.pain-=1 }
     if p.bonus>0 { p.bonus-=1 }
-    w.yaw+=turn
     tick_motion(mut w)
-    let old_x=w.x
-    let old_y=w.y
-    if forward!=0.0 || strafe!=0.0 {
-        let dx=w.yaw.cos()
-        let dy=w.yaw.sin()
-        let x=w.x+dx*forward+dy*strafe
-        let y=w.y+dy*forward-dx*strafe
-        if can_step(w,w.x,w.y,x,w.y,p.z) { w.x=x }
-        if can_step(w,w.x,w.y,w.x,y,p.z) { w.y=y }
-        p.bob+=0.34
-    }
-    crossed(mut w,mut p,old_x,old_y)
+    move_player(mut w,mut p,forward,strafe,turn)
     let sec=w.rooms[sector_at(w,w.x,w.y)]
-    p.z=std.num.max(sec.low,p.z-7.0)
     if p.suit==0 && p.tic%32==0 && (sec.special==5 || sec.special==7 || sec.special==16) { damage(mut p,5) }
     if use_key { interact(mut w,mut p) }
     missiles(mut w,mut p,a)
@@ -167,7 +164,7 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:f64,strafe:f64,turn:f64,shoot
                     if melee || dist<52.0 || t.kind==3004 || t.kind==9 || t.kind==65 || t.kind==84 || t.kind==7 || t.kind==64 {
                         if random(mut p.index)%4 > (if p.blur>0 { 2 } else { 0 }) {
                             let amount=3+random(mut p.index)%10
-                            damage(mut p,amount)
+                            strike(w,mut p,t.x,t.y,amount)
                         }
                     } else {
                         let missile=if t.kind==16 { 5u64 } else { t.kind }
@@ -183,7 +180,7 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:f64,strafe:f64,turn:f64,shoot
                     if can_step(w,t.x,t.y,xx,yy,t.z) { t.x=xx; t.y=yy; t.z=w.rooms[sector_at(w,xx,yy)].low }
                 }
             }
-        } else if dist<30.0 && (p.z-t.z).abs()<28.0 && pickup(mut p,t.kind) { t.kind=0; t.pic=0 }
+        }
         w.things[i]=t
     }
 }

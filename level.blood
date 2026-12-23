@@ -16,7 +16,7 @@ pub struct Thing { x: f64, y: f64, kind: u64, hp: i64, delay: i64, z: f64, pic: 
 @derive(Copy)
 pub struct Node { x:f64,y:f64,dx:f64,dy:f64,right:u64,left:u64 }
 pub struct Level {
-    tracks:Vec<Motion>, specials:Vec<u64>, warps:Vec<Destination>,
+    blocks:Option<Grid>, tracks:Vec<Motion>, specials:Vec<u64>, warps:Vec<Destination>,
     shots:Vec<Shot>, grid:Grid, nodes: Vec<Node>, leaves: Vec<u64>,
     x: f64, y: f64, yaw: f64, lines: Vec<Edge>, rooms: Vec<Room>, sides: Vec<Side>,
     things: Vec<Thing>, links: Vec<Vec<u64>>, valid: bool
@@ -63,9 +63,16 @@ pub fn sector_at(w: Level, x: f64, y: f64) -> u64 {
     id
 }
 pub fn empty_level() -> Level {
-    Level { tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
+    Level { blocks:.None, tracks:[], specials:[], warps:[], shots:[], x:0.0, y:0.0, yaw:0.0, grid:make_grid([]), nodes:[], leaves:[], lines:[], rooms:[], sides:[], things:[], links:[], valid:false }
 }
-pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
+pub fn spawn_allowed(kind:u64,flags:u64,skill:u64,no_monsters:bool) -> bool {
+    if kind<=4 || kind==11 || flags&16!=0 || skill>4 { return false }
+    let mask:u64=if skill<=1 { 1 } else if skill==2 { 2 } else { 4 }
+    if flags&mask==0 { return false }
+    !no_monsters || spawn_hp(kind)==0 || kind==2035 || kind==72 || kind==88
+}
+pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level { load_map(b,d,m,2,false) }
+pub fn load_map(b:[u8],d:[Lump],m:u64,skill:u64,no_monsters:bool) -> Level {
     let w=empty_level()
     if m+8 >= d.len() { return w }
     let things = d[m+1]
@@ -108,6 +115,10 @@ pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
     if w.rooms.len()==0 || w.lines.len()==0 || w.lines.len()>=NONE { return w }
     let grid=make_grid(w.lines)
     w.grid=move grid
+    if m+10<d.len() && d[m+10].name==tag("BLOCKMAP") {
+        let l=d[m+10]
+        w.blocks=blockmap(b[l.pos..l.pos+l.size],w.lines.len())
+    }
     let segs=d[m+5]
     let subs=d[m+6]
     let nodes=d[m+7]
@@ -133,11 +144,12 @@ pub fn load_level(b: [u8], d: [Lump], m: u64) -> Level {
         let kind = word(b,p+6)
         let x = signed(b,p).to_f64()
         let y = signed(b,p+2).to_f64()
-        if kind == 1 { w.x=x; w.y=y; w.yaw=signed(b,p+4).to_f64()*std.f64.PI/180.0; spawn=true }
+        if kind == 1 { w.x=x; w.y=y; w.yaw=(signed(b,p+4)/45).to_f64()*std.f64.PI/4.0; spawn=true }
+        else if !spawn_allowed(kind,word(b,p+8),skill,no_monsters) { continue }
         else if kind==14 {
             let room=sector_at(w,x,y)
             w.warps.push(Destination { x,y,room,yaw:signed(b,p+4).to_f64()*std.f64.PI/180.0 })
-        } else if word(b,p+8)&18 == 2 {
+        } else {
             let hp=spawn_hp(kind)
             let z = w.rooms[sector_at(w,x,y)].low
             w.things.push(Thing { x,y,kind,hp,delay:0,z,pic:0 })

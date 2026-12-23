@@ -1,0 +1,117 @@
+// GPL-2.0-or-later. P_InterceptVector and P_SlideMove, using three leading corners.
+namespace doomport
+
+pub fn actor_radius(kind:u64) -> f64 {
+    if kind==2035 { return 10.0 }
+    if kind==7 { return 128.0 }
+    if kind==68 { return 64.0 }
+    if kind==67 { return 48.0 }
+    if kind==16 { return 40.0 }
+    if kind==54 { return 32.0 }
+    if kind==3005 || kind==71 { return 31.0 }
+    if kind==58 || kind==3002 { return 30.0 }
+    if kind==3003 || kind==69 { return 24.0 }
+    if kind==3001 || kind==3004 || kind==9 || kind==84 || (kind>=64 && kind<=66) { return 20.0 }
+    if kind==3006 || kind==2028 || kind==88 || kind==85 || kind==86 || (kind>=25 && kind<=33) || (kind>=35 && kind<=37) || (kind>=41 && kind<=57) || kind==70 || (kind>=72 && kind<=78) { return 16.0 }
+    0.0
+}
+pub fn blocks_actor(t:Thing,x:f64,y:f64) -> bool {
+    let radius=actor_radius(t.kind)
+    radius>0.0 && (t.x-x).abs()<16.0+radius && (t.y-y).abs()<16.0+radius
+}
+
+pub fn intercept(e:Edge,x:i64,y:i64,mx:i64,my:i64) -> i64 {
+    let dx=e.dx.to_i64()*UNIT
+    let dy=e.dy.to_i64()*UNIT
+    let den=fixed_product(dy>>8,mx)-fixed_product(dx>>8,my)
+    if den==0 { return UNIT+1 }
+    let num=fixed_product((e.ax.to_i64()*UNIT-x)>>8,dy)+fixed_product((y-e.ay.to_i64()*UNIT)>>8,dx)
+    if num.abs()>den.abs()+1 { return UNIT+1 }
+    num*UNIT/den
+}
+priv fn blocks_slide(w:Level,e:Edge,z:f64) -> bool {
+    if e.back==NONE || e.flags&4==0 { return !line_back(e,w.x,w.y) }
+    let a=w.rooms[w.sides[e.front].sector]
+    let b=w.rooms[w.sides[e.back].sector]
+    return !passable(0,z,std.num.max(a.low,b.low),std.num.min(a.high,b.high))
+}
+@derive(Copy)
+pub struct SlideHit { id:u64, fraction:i64 }
+priv fn first_slide(w:Level,b:Body) -> SlideHit {
+    if w.blocks is .Some(g) { return trace_slide(w,b,g,true) }
+    trace_slide(w,b,w.grid,false)
+}
+priv fn trace_slide(w:Level,b:Body,g:Grid,vanilla:bool) -> SlideHit {
+    let dx=if b.mx>0 { 16*UNIT } else { -16*UNIT }
+    let dy=if b.my>0 { 16*UNIT } else { -16*UNIT }
+    let x=(w.x*65536.0).to_i64()
+    let y=(w.y*65536.0).to_i64()
+    let best=SlideHit { id:NONE,fraction:UNIT+1 }
+    let width=g.cols
+    for k:u64 in 0..3 {
+        let px=if k==1 { x-dx } else { x+dx }
+        let py=if k==2 { y-dy } else { y+dy }
+        let end_x=px+b.mx
+        let end_y=py+b.my
+        if vanilla && (px-g.x.to_i64()*UNIT)%(128*UNIT)==0 { px+=UNIT }
+        if vanilla && (py-g.y.to_i64()*UNIT)%(128*UNIT)==0 { py+=UNIT }
+        let mx=end_x-px
+        let my=end_y-py
+        let first=cell(g,std.num.min(px,end_x).to_f64()/65536.0,std.num.min(py,end_y).to_f64()/65536.0)
+        let last=cell(g,std.num.max(px,end_x).to_f64()/65536.0,std.num.max(py,end_y).to_f64()/65536.0)
+        for r in first/width..=last/width {
+            for c in first%width..=last%width {
+                for id in g.cells[r*width+c] {
+                    let e=w.lines[id]
+                    if vanilla {
+                        if !trace_crosses(e,px,py,mx,my) { continue }
+                    } else {
+                        let t=cross_at(e,px.to_f64()/65536.0,py.to_f64()/65536.0,mx.to_f64()/65536.0,my.to_f64()/65536.0)
+                        if t<0.0 || t>1.0 { continue }
+                    }
+                    if !blocks_slide(w,e,b.z.to_f64()/65536.0) { continue }
+                    let frac=intercept(e,px,py,mx,my)
+                    if frac>=0 && frac<best.fraction { best=SlideHit { id,fraction:frac } }
+                }
+            }
+        }
+    }
+    best
+}
+pub fn project_slide(mut b:Body,e:Edge,left:i64,back:bool) {
+    let x=fixed_product(b.mx,left)
+    let y=fixed_product(b.my,left)
+    if e.dx==0.0 { b.mx=0; b.my=y; return }
+    if e.dy==0.0 { b.mx=x; b.my=0; return }
+    let a=(bam(e.dx.to_i64()*UNIT,e.dy.to_i64()*UNIT)+(if back { 2147483648i64 } else { 0 }))&4294967295
+    let delta=(bam(x,y)-a)&4294967295
+    if delta>2147483648 { delta-=2147483648 }
+    let length=std.num.max(x.abs(),y.abs())+(std.num.min(x.abs(),y.abs())+1)/2
+    let i=a>>19
+    let j=delta>>19
+    let m=fixed_product(length,sine_bin(j+2048))
+    b.mx=fixed_product(m,sine_bin(i+2048))
+    b.my=fixed_product(m,sine_bin(i))
+}
+pub fn slide(mut w:Level,mut p:Player) {
+    for attempt:u64 in 0..2 {
+        let hit=first_slide(w,p.body)
+        if hit.id==NONE { break }
+        let frac=hit.fraction-2048
+        if frac>0 {
+            let x=fixed_product(p.body.mx,frac)
+            let y=fixed_product(p.body.my,frac)
+            if !try_player(mut w,mut p,x,y) { break }
+        }
+        if hit.fraction>=UNIT { return }
+        let line=w.lines[hit.id]
+        project_slide(mut p.body,line,UNIT-hit.fraction,line_back(line,w.x,w.y))
+        let mx=p.body.mx
+        let my=p.body.my
+        if try_player(mut w,mut p,mx,my) { return }
+    }
+    // Stairstep keeps both momentum components on a solid thing collision.
+    let mx=p.body.mx
+    let my=p.body.my
+    if !try_player(mut w,mut p,0,my) { let _=try_player(mut w,mut p,mx,0) }
+}

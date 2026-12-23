@@ -1,0 +1,107 @@
+// GPL-2.0-or-later. Classic player's 32 x 32 box and opening restrictions.
+namespace doomport
+
+@derive(Copy)
+pub struct Opening { floor:i64,ceiling:i64,solid:bool }
+
+@inline
+pub fn touches(e:Edge,x:f64,y:f64) -> bool {
+    if x+16.0<=std.num.min(e.ax,e.ax+e.dx) || x-16.0>=std.num.max(e.ax,e.ax+e.dx) { return false }
+    if y+16.0<=std.num.min(e.ay,e.ay+e.dy) || y-16.0>=std.num.max(e.ay,e.ay+e.dy) { return false }
+    let distance=(x-e.ax)*e.dy-(y-e.ay)*e.dx
+    let extent=16.0*(e.dx.abs()+e.dy.abs())
+    distance> -extent && distance<=extent
+}
+
+pub fn opening(w:Level,x:f64,y:f64,z:i64) -> Opening {
+    let room=w.rooms[sector_at(w,x,y)]
+    let lo=room.low
+    let hi=room.high
+    let cols=w.grid.cols
+    let first=cell(w.grid,x-16.0,y-16.0)
+    let last=cell(w.grid,x+16.0,y+16.0)
+    for row_id in first/cols..=last/cols {
+        for col in first%cols..=last%cols {
+            for id in w.grid.cells[row_id*cols+col] {
+                let e=w.lines[id]
+                if !touches(e,x,y) { continue }
+                if e.back==NONE || e.flags&1!=0 { return Opening { floor:0,ceiling:0,solid:true } }
+                let a=w.rooms[w.sides[e.front].sector]
+                let b=w.rooms[w.sides[e.back].sector]
+                lo=std.num.max(lo,std.num.max(a.low,b.low))
+                hi=std.num.min(hi,std.num.min(a.high,b.high))
+            }
+        }
+    }
+    let floor=(lo*65536.0).to_i64()
+    let ceiling=(hi*65536.0).to_i64()
+    Opening { floor,ceiling,solid:floor-z>24*UNIT || ceiling-std.num.max(floor,z)<56*UNIT }
+}
+
+pub fn height_step(mut b:Body,ground:i64,ceiling:i64) {
+    b.ground=ground
+    b.z+=b.mz
+    if b.z<=ground { b.z=ground; b.mz=0 }
+    else if b.mz==0 { b.mz= -2*UNIT }
+    else { b.mz-=UNIT }
+    if b.z+56*UNIT>ceiling {
+        b.mz=std.num.min(b.mz,0i64)
+        b.z=ceiling-56*UNIT
+    }
+}
+
+pub fn in_reach(t:Thing,x:f64,y:f64,z:f64) -> bool {
+    (t.x-x).abs()<36.0 && (t.y-y).abs()<36.0 && t.z>=z-8.0 && t.z<=z+56.0
+}
+// Check the attempted destination before the walls, as in PIT_CheckThing.
+priv fn touch_things(mut w:Level,mut p:Player,x:f64,y:f64) -> bool {
+    for i in 0..w.things.len() {
+        let t=w.things[i]
+        if t.kind==0 || (t.x-x).abs()>=144.0 || (t.y-y).abs()>=144.0 { continue }
+        if blocks_actor(t,x,y) { return false }
+        if t.hp<=0 && in_reach(t,x,y,p.z) && pickup(mut p,t.kind) {
+            w.things[i].kind=0
+            w.things[i].pic=0
+        }
+    }
+    true
+}
+pub fn try_player(mut w:Level,mut p:Player,dx:i64,dy:i64) -> bool {
+    let x=w.x+dx.to_f64()/65536.0
+    let y=w.y+dy.to_f64()/65536.0
+    if !touch_things(mut w,mut p,x,y) { return false }
+    let gap=opening(w,x,y,p.body.z)
+    if gap.solid { return false }
+    let old_x=w.x
+    let old_y=w.y
+    w.x=x; w.y=y
+    p.body.ground=gap.floor
+    crossed(mut w,mut p,old_x,old_y)
+    true
+}
+
+pub fn move_player(mut w:Level,mut p:Player,forward:i64,side:i64,turn:i64) {
+    thrust(mut p.body,forward,side,turn)
+    w.yaw=p.body.angle.to_f64()*std.f64.TAU/65536.0
+    let mx=p.body.mx
+    let my=p.body.my
+    if mx!=0 || my!=0 {
+        loop {
+            let split=mx>15*UNIT || my>15*UNIT
+            let x=if split { mx/2 } else { mx }
+            let y=if split { my/2 } else { my }
+            if !try_player(mut w,mut p,x,y) { slide(mut w,mut p) }
+            if !split { break }
+            mx=mx>>1; my=my>>1
+        }
+        p.bob+=0.34
+    }
+    let gap=opening(w,w.x,w.y,p.body.z)
+    let r=w.rooms[sector_at(w,w.x,w.y)]
+    let floor=if gap.solid { (r.low*65536.0).to_i64() } else { gap.floor }
+    let ceiling=if gap.solid { (r.high*65536.0).to_i64() } else { gap.ceiling }
+    p.body.ground=floor
+    friction(mut p.body,forward==0 && side==0)
+    height_step(mut p.body,floor,ceiling)
+    p.z=p.body.z.to_f64()/65536.0
+}

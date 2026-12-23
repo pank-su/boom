@@ -7,26 +7,24 @@ pub fn read_cmd(b:[u8],i:u64) -> Option<Command> {
     if i+4>b.len() || b[i]==128 { return .None }
     .Some(Command { forward:signed_byte(b[i]),strafe:signed_byte(b[i+1]),turn:signed_byte(b[i+2]),buttons:b[i+3] })
 }
-pub fn timedemo(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8]) -> u8 needs { Sdl,std.sys.Stdio } fails { std.sys.IoError } {
+pub fn timedemo(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],trace:bool) -> u8 needs { Sdl,std.sys.Stdio } fails { std.sys.IoError } {
     if b.len()<14 || b[0]!=109 || b[9]!=1 || b[10]!=0 || b[11]!=0 || b[12]!=0 || b[b.len()-1]!=128 || (b.len()-14)%4!=0 { return 2 }
     let start=Sdl.now()
     let i:u64=13
     let sum:u64=0
     let moving:u64=0
-    let vx:f64=0.0
-    let vy:f64=0.0
     while read_cmd(b,i) is .Some(c) {
-        let turn=c.turn.to_f64()*std.f64.TAU/256.0
-        let dx=(w.yaw+turn).cos()
-        let dy=(w.yaw+turn).sin()
-        vx=vx*0.90625+(c.forward.to_f64()*dx+c.strafe.to_f64()*dy)/32.0
-        vy=vy*0.90625+(c.forward.to_f64()*dy-c.strafe.to_f64()*dx)/32.0
         let ox=w.x
         let oy=w.y
-        step(mut w,mut p,a,vx*dx+vy*dy,vx*dy-vy*dx,turn,c.buttons&1!=0,c.buttons&2!=0)
+        if c.buttons&4!=0 { choose(mut p,1+((c.buttons.to_u64()>>3)&7)) }
+        step(mut w,mut p,a,c.forward,c.strafe,c.turn*256,c.buttons&1!=0,c.buttons&2!=0)
         if ox!=w.x || oy!=w.y { moving+=1 }
-        if ox==w.x { vx=0.0 }
-        if oy==w.y { vy=0.0 }
+        if trace {
+            let body=p.body
+            let x=(w.x*65536.0).round().to_i64()
+            let y=(w.y*65536.0).round().to_i64()
+            std.sys.Stdio.write_out("TRACE ${(i-13)/4} $x $y ${body.z} ${body.mx} ${body.my} ${body.mz} ${body.angle*65536} ${p.hp} ${p.index} ${body.ground} ${p.weapon-1}\n")?
+        }
         draw(mut f,w,a,p)
         sum=sum.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()
         i+=4

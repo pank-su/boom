@@ -4,7 +4,7 @@ namespace doomport
 pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     let args=std.os.args()
     if args.len()==0 {
-        std.sys.Stdio.write_out("boom <IWAD> [E1M1|MAP01] [play|smoke|demo|bench|timedemo|record|shot|menu|savetest] [path]\n")?
+        std.sys.Stdio.write_out("boom <IWAD> [E1M1|MAP01] [play|smoke|demo|bench|timedemo|trace|record|shot|menu|savetest] [path]\n")?
         return 2
     }
     let b=std.sys.Fs.read(args[0])?
@@ -14,20 +14,37 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
     let mode=if args.len()>2 { args[2].clone() } else { "play" }
     let m=find(d,level)
     if m+8>=d.len() { std.sys.Stdio.write_out("Invalid WAD or missing level\n")?; return 2 }
-    let world=load_level(b,d,m)
+    let path=if args.len()>3 { args[3].clone() } else { "" }
+    let replay=mode=="trace" || mode=="timedemo"
+    let skill:u64=2
+    let no_monsters=false
+    let external:Vec<u8>=[]
+    let builtin=lump(d,tag("DEMO1"))
+    if replay {
+        if path.len()>0 { external=std.sys.Fs.read(path)? }
+        else if builtin.size<14 { return 2 }
+        let prefix=if path.len()>0 { external[0..external.len()] } else { b[builtin.pos..builtin.pos+builtin.size] }
+        if prefix.len()<14 || prefix[0]!=109 || prefix[1]>4 || prefix[4]!=0 || prefix[5]!=0 || prefix[6]!=0 || prefix[7]>1 || prefix[8]!=0 { return 2 }
+        let ep=prefix[2]
+        let mapid=prefix[3]
+        if level!=tag("E${ep}M${mapid}") && level!=tag("MAP0${mapid}") && level!=tag("MAP${mapid}") { return 2 }
+        skill=prefix[1].to_u64()
+        no_monsters=prefix[7]==1
+    }
+    let world=load_map(b,d,m,skill,no_monsters)
     if !world.valid { std.sys.Stdio.write_out("Malformed map\n")?; return 2 }
     let art=assets(b,d,mut world)
     if art.rgb.len()!=8192 { std.sys.Stdio.write_out("Missing palette or COLORMAP\n")?; return 2 }
     std.sys.Stdio.write_out("lines=${world.lines.len()} sectors=${world.rooms.len()} start=${world.x.to_i64()},${world.y.to_i64()}\n")?
     let p=player(world.rooms[sector_at(world,world.x,world.y)].low)
+    p.body=body_at(p.z,world.yaw)
     let f=frame()
-    let path=if args.len()>3 { args[3].clone() } else { "" }
     if mode=="savetest" {
         if std.sys.Fs.exists("boom-save.json")? { return 12 }
-        for i:u64 in 0..50 { step(mut world,mut p,art,3.0,0.0,0.01,i%16==0,false) }
+        for i:u64 in 0..50 { step(mut world,mut p,art,16,0,104,i%16==0,false) }
         let before=save_text(world,p,save_id(b,level))
         if !store_game(world,p,b,level) { return 13 }
-        for i:u64 in 0..28 { step(mut world,mut p,art,1.0,0.0,0.1,false,false) }
+        for i:u64 in 0..28 { step(mut world,mut p,art,6,0,1043,false,false) }
         if !load_game(mut world,mut p,art,b,level) || save_text(world,p,save_id(b,level))!=before { return 14 }
         std.sys.Stdio.write_out("Restored tic=${p.tic} hp=${p.hp} ammo=${p.bullets}\n")?
         return 0
@@ -50,24 +67,11 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
                 let spawn_z=world.rooms[sector_at(world,world.x,world.y)].low
                 if status==9 { p=player(spawn_z) }
                 else { p.invul=0; p.suit=0; p.visor=0; p.blur=0; p.berserk=false; p.done=false; p.secret=false; p.z=spawn_z; p.keys=0; p.cooldown=0 }
+                p.body=body_at(spawn_z,world.yaw)
             }
         }
-        else if mode=="timedemo" && path.len()>0 {
-            let clip=std.sys.Fs.read(path)?
-            if clip.len()<14 { return 2 }
-            let ep=clip[2]
-            let mapid=clip[3]
-            if level!=tag("E${ep}M${mapid}") && level!=tag("MAP0${mapid}") && level!=tag("MAP${mapid}") { return 2 }
-            timedemo(mut world,mut p,mut f,art,clip)?
-        }
-        else if mode=="timedemo" {
-            let l=lump(d,tag("DEMO1"))
-            if l.size<14 { return 2 }
-            let episode=b[l.pos+2]
-            let map=b[l.pos+3]
-            if level!=tag("E${episode}M${map}") && level!=tag("MAP0${map}") { return 2 }
-            timedemo(mut world,mut p,mut f,art,b[l.pos..l.pos+l.size])?
-        }
+        else if replay && path.len()>0 { timedemo(mut world,mut p,mut f,art,external,mode=="trace")? }
+        else if replay { timedemo(mut world,mut p,mut f,art,b[builtin.pos..builtin.pos+builtin.size],mode=="trace")? }
         else if mode=="demo" || mode=="bench" || (mode=="record" && path.len()>0) { playback(mut world,mut p,mut f,art,mode,path,b,d,level)? }
         else { 2u8 }
     }
@@ -86,9 +90,9 @@ pub fn playback(mut w:Level,mut p:Player,mut f:Frame,a:Art,mode:str,path:str,b:[
     let check:u64=0
     let frames:u64=420
     for i in 0..frames {
-        let forward=if i>=15 && i<184 { 5.8 } else if i>=235 && i<257 { 3.0 } else if i>=315 && i<345 { -4.1 } else { 0.0 }
-        let strafe=if i>=352 && i<375 { 3.0 } else { 0.0 }
-        let turn=if i>=177 && i<187 { 0.043 } else if i>=226 && i<232 { 0.037 } else if i>=298 && i<343 { -0.051 } else { 0.0 }
+        let forward:i64=if i>=15 && i<174 { 31 } else if i>=235 && i<250 { 16 } else if i>=315 && i<336 { -22 } else { 0 }
+        let strafe:i64=if i>=352 && i<367 { 16 } else { 0 }
+        let turn:i64=if i>=177 && i<187 { 448 } else if i>=226 && i<232 { 386 } else if i>=298 && i<343 { -532 } else { 0 }
         step(mut w,mut p,a,forward,strafe,turn,(i>=189 && i<282) || (i>=345 && i<395),i==112)
         draw(mut f,w,a,p)
         check=check.wrapping_mul(16777619)^f.color[(i*3571)%53760].to_u64()
@@ -190,10 +194,9 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
         if now>next+200000000 { next=now }
         next+=28571429
         if !paused {
-            let speed=if held[0xb6] { 7.0 } else { 4.6 }
-            let forward=axis(held[0xad]||smoke,held[0xaf])*speed
-            let strafe=axis(held[0xa1],held[0xa0])*speed
-            let turn=axis(held[0xac],held[0xae])*0.064+mouse
+            let forward=axis(held[0xad]||smoke,held[0xaf]).to_i64()*(if held[0xb6] { 50 } else { 25 })
+            let strafe=axis(held[0xa1],held[0xa0]).to_i64()*(if held[0xb6] { 40 } else { 24 })
+            let turn=axis(held[0xac],held[0xae]).to_i64()*(if held[0xb6] { 1280 } else { 640 })+(mouse*65536.0/std.f64.TAU).round().to_i64()
             mouse=0.0
             step(mut w,mut p,a,forward,strafe,turn,held[0xa3] || smoke,held[0xa2])
             held[0xa2]=false

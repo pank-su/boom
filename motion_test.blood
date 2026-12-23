@@ -1,0 +1,125 @@
+namespace doomport
+
+// Reference: doomgeneric e257a09, Freedoom 0.13 E1M6, post-P_Ticker.
+test "first E1M6 run and strafe tics match fixed-point motion" {
+    let body=body_at(0.0,std.f64.HALF_PI)
+    let x:i64=0
+    let y:i64= -10485760
+    for i:u64 in 17..=21 {
+        thrust(mut body,50,if i==21 { -40 } else { 0 },0)
+        x+=body.mx; y+=body.my
+        friction(mut body,false)
+        if i==17 { assert x== -40 && y== -10383362 && body.mx== -37 && body.my==92798 }
+    }
+    assert x== -82453 && y== -9128819 && body.mx== -74391 && body.my==384743
+}
+
+test "player box contacts a step before the centre crosses it" {
+    let wall=Edge { ax:0.0,ay:64.0,dx:0.0,dy: -128.0,front:0,back:1,len:128.0,flags:4,action:0,group:0 }
+    assert !touches(wall,-16.0,0.0)
+    assert touches(wall,-15.99,0.0)
+    assert !touches(wall,0.0,80.0)
+    let b=body_at(8.0,0.0)
+    height_step(mut b,0,128*UNIT)
+    assert b.z==8*UNIT && b.mz== -2*UNIT
+    height_step(mut b,0,128*UNIT)
+    assert b.z==6*UNIT && b.mz== -3*UNIT
+    height_step(mut b,6*UNIT,128*UNIT)
+    assert b.z==6*UNIT && b.mz==0
+}
+
+test "slide fraction matches original E1M6 wall at tic 54" {
+    let wall=Edge { ax: -160.0,ay: -64.0,dx:0.0,dy:64.0,front:0,back:NONE,len:64.0,flags:1,action:0,group:0 }
+    let hit=intercept(wall,-9061846-16*UNIT,-2242431-16*UNIT,-484511,-74042)
+    assert hit==50797
+    let b=body_at(0.0,0.0)
+    b.mx= -484511; b.my= -74042
+    project_slide(mut b,wall,UNIT-hit,false)
+    friction(mut b,false)
+    assert b.mx==0 && b.my== -15091
+}
+
+test "MAP03 decoration 48 obstructs actors but bonus items do not" {
+    let w=empty_level()
+    w.things.push(Thing { x:480.0,y:1088.0,z:0.0,kind:48,hp:0,delay:0,pic:0 })
+    assert blocks_actor(w.things[0],452.0,1072.0) && !blocks_actor(w.things[0],448.0,1072.0)
+    w.things[0].kind=2014
+    assert !blocks_actor(w.things[0],452.0,1072.0)
+}
+
+test "BLOCKMAP keeps candidate order and rejects missing end marker and invalid ids" {
+    let good:[u8;18]=[152,244,232,245,1,0,1,0,5,0,0,0,46,0,1,0,255,255]
+    let .Some(grid)=blockmap(good,47) else { assert false; return }
+    assert grid.x== -2920.0 && grid.y== -2584.0 && grid.cells[0][1]==46
+    assert blockmap(good,46).is_none() && blockmap(good[0..16],47).is_none()
+}
+test "short traces test the infinite line in the original block, not the segment" {
+    let e=Edge { ax:96.0,ay: -208.0,dx:0.0,dy:16.0,front:0,back:NONE,len:16.0,flags:1,action:0,group:0 }
+    let x=7333378-16*UNIT
+    let y= -11531145-16*UNIT
+    assert trace_crosses(e,x,y,80779,0) && intercept(e,x,y,80779,0)==5193
+    assert !trace_crosses(e,x,y,24*UNIT,0)
+    assert bam(UNIT,UNIT)==536870911 && bam(0,-UNIT)==3221225472
+}
+
+test "P_DamageMobj thrust uses raw damage before armor and invulnerability" {
+    let p=player(0.0)
+    p.invul=10
+    let w=empty_level()
+    w.x=7337254.0/65536.0
+    w.y= -11531145.0/65536.0
+    strike(w,mut p,-1230114.0/65536.0,24506354.0/65536.0,6)
+    assert p.hp==100 && p.body.mx==11338 && p.body.my== -47826
+    p.invul=0
+    p.armor=12
+    p.body=body_at(0.0,0.0)
+    strike(w,mut p,w.x-40.0,w.y,12)
+    assert p.hp==92 && p.armor==8 && p.body.mx==98302 && p.body.my==37
+}
+
+test "demo flags select spawn masks and remove only monsters and lost souls" {
+    assert !spawn_allowed(3001,7,2,true) && !spawn_allowed(3006,7,2,true)
+    assert spawn_allowed(2035,7,2,true) && spawn_allowed(2001,2,2,true)
+    assert !spawn_allowed(2028,18,2,false) && !spawn_allowed(14,1,2,false)
+    assert spawn_allowed(3001,1,0,false) && spawn_allowed(3001,4,4,false)
+    assert !spawn_allowed(3001,2,3,false) && !spawn_allowed(11,7,2,false)
+}
+
+test "PIT_CheckThing pickups use box corners and asymmetric vertical reach" {
+    let t=Thing { x:35.0,y:35.0,z:56.0,kind:2014,hp:0,delay:0,pic:0 }
+    assert in_reach(t,0.0,0.0,0.0)
+    t.x=36.0
+    assert !in_reach(t,0.0,0.0,0.0)
+    t.x=0.0; t.z= -8.0
+    assert in_reach(t,0.0,0.0,0.0)
+    t.z= -9.0
+    assert !in_reach(t,0.0,0.0,0.0)
+}
+
+test "remaining half step still runs after a slide" {
+    let w=empty_level()
+    let r=Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:192,group:0,special:0,target:128.0 }
+    w.rooms.push(r)
+    w.leaves.push(0)
+    w.lines.push(Edge { ax:18.0,ay:64.0,dx:0.0,dy: -128.0,front:0,back:NONE,len:128.0,flags:1,action:0,group:0 })
+    let grid=make_grid(w.lines)
+    w.grid=move grid
+    let p=player(0.0)
+    p.body.mx=20*UNIT; p.body.my=4*UNIT
+    move_player(mut w,mut p,0,0,0)
+    assert w.x<2.0 && w.y>7.0 && w.y<8.0
+}
+
+test "momentum threshold and airborne controls" {
+    let body=body_at(0.0,0.0)
+    body.mx=4095; body.my= -4095
+    friction(mut body,true)
+    assert body.mx==0 && body.my==0
+    body.mx=4096
+    friction(mut body,true)
+    assert body.mx==3712
+    body.z=65536
+    thrust(mut body,50,40,-256)
+    friction(mut body,false)
+    assert body.mx==3712 && body.my==0 && body.angle==65280
+}

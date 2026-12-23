@@ -14,7 +14,7 @@ pub fn save_id(b:[u8],map:u64) -> u64 {
     h
 }
 pub fn save_text(w:Level,p:Player,id:u64) -> str {
-    let s=Snapshot { version:1,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],tracks:[],actions:[] }
+    let s=Snapshot { version:2,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],tracks:[],actions:[] }
     for t in w.things { s.things.push(t) }
     for shot in w.shots { s.shots.push(shot) }
     for r in w.rooms { s.floors.push(r.low); s.ceilings.push(r.high); s.lights.push(r.light) }
@@ -26,11 +26,14 @@ priv fn safe_point(x:f64,y:f64,z:f64) -> bool {
     x.abs()<1000000.0 && y.abs()<1000000.0 && z.abs()<1000000.0
 }
 priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
-    if s.origin!=id || s.version!=1 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
+    if s.origin!=id || s.version!=2 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
     let n=w.rooms.len()
     if s.floors.len()!=n || s.ceilings.len()!=n || s.lights.len()!=n || s.tracks.len()!=n { return false }
     if s.things.len()!=w.things.len() || s.shots.len()>512 || s.actions.len()!=w.lines.len() { return false }
     let p=s.hero
+    let body=p.body
+    if body.angle<0 || body.angle>=65536 || body.mx< -32768*UNIT || body.mx>32767*UNIT || body.my< -32768*UNIT || body.my>32767*UNIT { return false }
+    if body.z!= (p.z*65536.0).to_i64() || body.mz< -1000000*UNIT || body.mz>1000000*UNIT || body.ground< -1000000*UNIT || body.ground>1000000*UNIT { return false }
     if p.hp<0 || p.hp>200 || p.armor<0 || p.armor>200 || p.index>255 || p.tic>1000000000 || p.kills<0 || p.kills>10000000 { return false }
     if p.weapon<1 || p.weapon>9 || p.owned&(1u64<<p.weapon)==0 || p.bob.abs()>10000000.0 { return false }
     if p.bullets<0 || p.bullets>400 || p.shells<0 || p.shells>100 || p.cells<0 || p.cells>600 || p.rockets<0 || p.rockets>100 { return false }

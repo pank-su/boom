@@ -99,6 +99,12 @@ pub fn thing_name(n:u64) -> u64 {
         2028 => tag("COLUA0"), 2035 => tag("BAR1A0"), 2048 => tag("AMMOA0"),
         2049 => tag("SBOXA0"), 8 => tag("BPAKA0"), 15 => tag("PLAYN0"),
         18 => tag("POSSL0"), 10 => tag("PLAYW0"), 48 => tag("ELECA0"),
+        25=>tag("POL1A0"),26=>tag("POL6A0"),27=>tag("POL4A0"),28=>tag("POL2A0"),29=>tag("POL3A0"),
+        30=>tag("COL1A0"),31=>tag("COL2A0"),32=>tag("COL3A0"),33=>tag("COL4A0"),35=>tag("CBRAA0"),36=>tag("COL5A0"),37=>tag("COL6A0"),
+        41=>tag("CEYEA0"),42=>tag("FSKUA0"),43=>tag("TRE1A0"),44=>tag("TBLUA0"),45=>tag("TGRNA0"),46=>tag("TREDA0"),47=>tag("SMITA0"),
+        49=>tag("GOR1A0"),50=>tag("GOR2A0"),51=>tag("GOR3A0"),52=>tag("GOR4A0"),53=>tag("GOR5A0"),54=>tag("TRE2A0"),
+        55=>tag("SMBTA0"),56=>tag("SMGTA0"),57=>tag("SMRTA0"),70=>tag("FCANA0"),73=>tag("HDB1A0"),74=>tag("HDB2A0"),
+        75=>tag("HDB3A0"),76=>tag("HDB4A0"),77=>tag("HDB5A0"),78=>tag("HDB6A0"),85=>tag("TLMPA0"),86=>tag("TLP2A0"),
         _ => 0,
     }
 }

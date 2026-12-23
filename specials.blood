@@ -148,6 +148,7 @@ priv fn activate(mut w:Level,mut p:Player,id:u64) {
             if w.rooms[dest.room].group==e.group {
                 w.x=dest.x; w.y=dest.y; w.yaw=dest.yaw
                 p.z=w.rooms[dest.room].low
+                p.body=body_at(p.z,w.yaw)
                 p.sound=tag("DSTELEPT"); ok=true; break
             }
         }

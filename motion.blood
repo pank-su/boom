@@ -1,0 +1,44 @@
+// GPL-2.0-or-later. P_Thrust / P_XYMovement / P_ZMovement (p_user.c, p_mobj.c).
+// Signed 16.16 map units. Angles store the high word of a vanilla binary angle.
+namespace doomport
+
+pub const UNIT:i64=65536
+@derive(Copy,std.Json)
+pub struct Body { mx:i64,my:i64,mz:i64,z:i64,ground:i64,angle:i64 }
+
+pub fn body_at(z:f64,yaw:f64) -> Body {
+    let h=(z*65536.0).round().to_i64()
+    Body { mx:0,my:0,mz:0,z:h,ground:h,angle:(yaw*65536.0/std.f64.TAU).round().to_i64()&65535 }
+}
+
+// The original table samples the centre of each bin, not its left edge.
+// A few historical entries round differently from modern double precision.
+pub fn sine_bin(i:i64) -> i64 {
+    let n=(((i.to_f64()+0.5)*std.f64.TAU/8192.0).sin()*65536.0).trunc().to_i64()
+    if i==455 || i==1080 || i==3212 || i==3324 || i==3640 || i==4959 || i==5174 || i==6722 || i==7140 || i==7170 || i==7328 || i==7396 || i==7947 || i==8077 || i==8262 || i==8821 || i==8823 || i==8963 || i==9259 || i==9272 || i==9451 || i==9465 { return n+1 }
+    if i==2268 || i==3822 || i==4147 || i==4551 || i==7111 || i==7420 || i==8140 || i==8306 || i==9055 || i==9325 || i==10019 { return n-1 }
+    n
+}
+@inline
+pub fn fixed_product(a:i64,b:i64) -> i64 { (a*b)>>16 }
+priv fn push_angle(mut body:Body,dir:i64,power:i64) {
+    let i=(dir&65535)>>3
+    body.mx+=fixed_product(power*2048,sine_bin(i+2048))
+    body.my+=fixed_product(power*2048,sine_bin(i))
+}
+pub fn thrust(mut body:Body,forward:i64,side:i64,turn:i64) {
+    body.angle=(body.angle+turn)&65535
+    if body.z<=body.ground {
+        let angle=body.angle
+        if forward!=0 { push_angle(mut body,angle,forward) }
+        if side!=0 { push_angle(mut body,angle-16384,side) }
+    }
+    body.mx=std.num.clamp(body.mx,-30*UNIT,30*UNIT)
+    body.my=std.num.clamp(body.my,-30*UNIT,30*UNIT)
+}
+pub fn friction(mut b:Body,idle:bool) {
+    if b.z>b.ground { return }
+    if idle && b.mx.abs()<4096 && b.my.abs()<4096 { b.mx=0; b.my=0; return }
+    b.mx=fixed_product(b.mx,0xe800)
+    b.my=fixed_product(b.my,0xe800)
+}

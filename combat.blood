@@ -70,7 +70,7 @@ priv fn detonate(mut w:Level,mut p:Player,a:Art,s:Shot) {
     if s.kind!=5 && s.kind!=2035 { return }
     p.sound=tag("DSBAREXP")
     let hp=splash(std.num.max((s.x-w.x).abs(),(s.y-w.y).abs()),s.kind)
-    if hp>0 && clear_path(w,s.x,s.y,s.z,w.x,w.y,p.z+32.0) { damage(mut p,hp) }
+    if hp>0 && clear_path(w,s.x,s.y,s.z,w.x,w.y,p.z+32.0) { strike(w,mut p,s.x,s.y,hp) }
     for i in 0..w.things.len() {
         let t=w.things[i]
         if t.hp<=0 || t.kind==7 || t.kind==16 { continue }
@@ -103,7 +103,7 @@ pub fn missiles(mut w:Level,mut p:Player,a:Art) {
                     if (x-w.x).abs()<20.0 && (y-w.y).abs()<20.0 && (z-p.z-28.0).abs()<32.0 {
                         let base:i64=match s.kind { 5=>20,3001=>3,3005=>5,68=>5,_=>8 }
                         let amount=base*(1+random(mut p.index)%8)
-                        damage(mut p,amount)
+                        strike(w,mut p,x,y,amount)
                         hit=true
                     }
                 } else {

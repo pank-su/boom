@@ -1,0 +1,61 @@
+{
+  "level": "E1M6",
+  "commands": 350,
+  "warmups": 1,
+  "runs": 9,
+  "metric": "process wall clock, including startup and shutdown; no screen wipe",
+  "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+  "boom_checksum": "902498474918615363",
+  "boom_moving": 321,
+  "boom_hp": 64,
+  "binary_sha256": {
+    "BOOM": "20831d91f1019e9a0859e7f1bac90fd1f077dd306c58eef10c9496db60c13923",
+    "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+    "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47"
+  },
+  "wall_ns": {
+    "BOOM": [
+      143370000,
+      144446792,
+      144125000,
+      143019709,
+      144374583,
+      143865333,
+      144209292,
+      144560959,
+      143886500
+    ],
+    "doomgeneric": [
+      96093417,
+      95817125,
+      95050459,
+      96807125,
+      95800875,
+      97125083,
+      96522459,
+      96864958,
+      96314208
+    ],
+    "Chocolate Doom": [
+      73222542,
+      72989666,
+      72258250,
+      71983041,
+      71113459,
+      73186417,
+      72747125,
+      72702917,
+      72160625
+    ]
+  },
+  "median_ms": {
+    "BOOM": 144.125,
+    "doomgeneric": 96.314,
+    "Chocolate Doom": 72.703
+  },
+  "commands_per_second": {
+    "BOOM": 2428.4,
+    "doomgeneric": 3633.9,
+    "Chocolate Doom": 4814.1
+  }
+}

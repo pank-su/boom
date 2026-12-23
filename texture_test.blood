@@ -1,0 +1,30 @@
+namespace doomport
+
+// TEXTURE1 with two valid composites: a 1x1 patch and a 64x64 empty image.
+test "deferred textures keep IDs, last-lump precedence and load only on demand" {
+    let b:[u8;108]=[
+        2,0,0,0,12,0,0,0,44,0,0,0,
+        65,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,1,0,
+        0,0,0,0,0,0,0,0,0,0,
+        66,0,0,0,0,0,0,0,0,0,0,0,64,0,64,0,0,0,0,0,0,0,
+        1,0,0,0,80,0,0,0,0,0,0,0,
+        1,0,1,0,0,0,0,0,12,0,0,0,0,1,0,42,0,255,
+        0,0,0,0,0,0,0,0,0,0,0,0,
+    ]
+    let d=[Lump { name:tag("P"),pos:0,size:0 },Lump { name:tag("P"),pos:78,size:18 }]
+    let names=Lump { name:tag("PNAMES"),pos:66,size:12 }
+    let table=Lump { name:tag("TEXTURE1"),pos:0,size:66 }
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    put(mut a,0,blank(1,1))
+    composite(mut a,b,d,names,table)
+    assert a.images.len()==3 && picture(a,tag("A"))==1 && picture(a,tag("B"))==2
+    assert a.images[1].source.is_some() && a.images[2].source.is_some()
+    assert resolve_texture(mut a,b,d,tag("A"))==1 && a.images[1].data[0]==42
+    assert a.images[1].source.is_none() && a.images[2].source.is_some()
+    assert sprite(mut a,b,d,tag("A"))==1 && a.images.len()==3
+    assert flat(mut a,b,d,tag("B"))==2 && a.images[2].data.len()==4096
+    assert a.images[2].source.is_none() && a.images[2].data[4095]==256
+    assert resolve_texture(mut a,b,d,tag("absent"))==0
+    composite(mut a,b,d,names,table)
+    assert picture(a,tag("A"))==3 && resolve_texture(mut a,b,d,tag("B"))==4
+}

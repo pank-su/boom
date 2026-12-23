@@ -1,11 +1,13 @@
 // GPL-2.0-or-later. Doom patches, flats, light tables and composite textures.
 namespace doomport
 
-pub struct Image { w:u64, h:u64, data:Vec<u16>, left:i64, top:i64 }
+@derive(Copy)
+pub struct Composite { pos:u64,names:Lump }
+pub struct Image { w:u64, h:u64, data:Vec<u16>, left:i64, top:i64,source:Option<Composite> }
 pub struct Art { images: Vec<Image>, ids:Map<u64,u64>, rgb:Vec<u32>, sky:u64 }
 
 pub fn blank(w:u64,h:u64) -> Image {
-    Image { w,h,data:Vec.filled<u16>(w*h,256),left:0,top:0 }
+    Image { w,h,data:Vec.filled<u16>(w*h,256),left:0,top:0,source:.None }
 }
 pub fn stamp(mut img:Image,b:[u8],ox:i64,oy:i64) {
     if b.len()<8 { return }
@@ -34,7 +36,7 @@ pub fn put(mut a:Art,n:u64,move img:Image) {
 }
 pub fn picture(a:Art,n:u64) -> u64 { a.ids.lookup(n) ?? 0 }
 pub fn sprite(mut a:Art,b:[u8],d:[Lump],n:u64) -> u64 {
-    if a.ids.contains(n) { return picture(a,n) }
+    if a.ids.contains(n) { return resolve_texture(mut a,b,d,n) }
     let l=lump(d,n)
     if l.size<8 { return 0 }
     let w=word(b,l.pos)
@@ -58,20 +60,35 @@ pub fn composite(mut a:Art,b:[u8],d:[Lump],names:Lump,t:Lump) {
         let h=word(b,p+14)
         let count=word(b,p+20)
         if w==0 || h==0 || w>2048 || h>1024 || p+22+10*count>t.pos+t.size { continue }
-        let img=blank(w,h)
-        for j in 0..count {
-            let q=p+22+j*10
-            let id=word(b,q+4)
-            if id*8+12>names.size { continue }
-            let src=lump(d,name8(b,names.pos+4+id*8))
-            if src.size>0 { stamp(mut img,b[src.pos..src.pos+src.size],signed(b,q),signed(b,q+2)) }
-        }
-        put(mut a,name8(b,p),move img)
+        // Reserve IDs in directory order, even for unused or overridden textures.
+        // Snapshots store image IDs, so compacting this list would break restores.
+        let pending=blank(1,1)
+        pending.source=.Some(Composite { pos:p,names })
+        put(mut a,name8(b,p),move pending)
     }
+}
+// All lookups that can reference a composite pass here during asset loading.
+// A remaining placeholder is transparent and never needs an IWAD borrow at draw time.
+pub fn resolve_texture(mut a:Art,b:[u8],d:[Lump],n:u64) -> u64 {
+    let .Some(index)=a.ids.lookup(n) else { return 0 }
+    let .Some(src)=a.images[index].source else { return index }
+    let p=src.pos
+    let names=src.names
+    let img=blank(word(b,p+12),word(b,p+14))
+    let count=word(b,p+20)
+    for j in 0..count {
+        let q=p+22+j*10
+        let id=word(b,q+4)
+        if id*8+12>names.size { continue }
+        let patch_lump=lump(d,name8(b,names.pos+4+id*8))
+        if patch_lump.size>0 { stamp(mut img,b[patch_lump.pos..patch_lump.pos+patch_lump.size],signed(b,q),signed(b,q+2)) }
+    }
+    a.images[index]=move img
+    index
 }
 pub fn flat(mut a:Art,b:[u8],d:[Lump],n:u64) -> u64 {
     if n==tag("F_SKY1") { return a.sky }
-    if a.ids.contains(n) { return picture(a,n) }
+    if a.ids.contains(n) { return resolve_texture(mut a,b,d,n) }
     let l=lump(d,n)
     if l.size<4096 { return 0 }
     let img=blank(64,64)
@@ -131,9 +148,9 @@ pub fn assets(b:[u8],d:[Lump],mut w:Level) -> Art {
         r.ceil_pic=flat(mut a,b,d,r.ceil_pic)
     }
     for s in mut w.sides {
-        s.mid=picture(a,s.mid)
-        s.top=picture(a,s.top)
-        s.bottom=picture(a,s.bottom)
+        s.mid=resolve_texture(mut a,b,d,s.mid)
+        s.top=resolve_texture(mut a,b,d,s.top)
+        s.bottom=resolve_texture(mut a,b,d,s.bottom)
     }
     for t in mut w.things {
         let name=thing_name(t.kind)

@@ -1,8 +1,32 @@
 // GPL-2.0-or-later. Sprite projection and classic 320x200 overlay.
 namespace doomport
 
+// HUD, weapon and menu patches are already at screen resolution. Advance
+// both indices together rather than dividing by width for each pixel.
+pub fn native_patch(mut f:Frame,img:Image,rgb:[u32],x:i64,y:i64,dist:f64,k:u64) {
+    let limit:u64=if dist<0.0 { 200 } else { 168 }
+    let x0=bound(x,0,320)
+    let x1=bound(x+img.w.to_i64(),0,320)
+    let y0=bound(y,0,limit)
+    let y1=bound(y+img.h.to_i64(),0,limit)
+    if x0>=x1 || y0>=y1 { return }
+    let source=(y0.to_i64()-y).to_u64()*img.w+(x0.to_i64()-x).to_u64()
+    let dest=y0*320+x0
+    for j in y0..y1 {
+        for i in 0..x1-x0 {
+            let c=img.data[source+i].to_u64()
+            let p=dest+i
+            if c!=256 && dist<f.depth[p] { f.color[p]=rgb[k+c]; f.depth[p]=dist }
+        }
+        source+=img.w; dest+=320
+    }
+}
 pub fn blit(mut f:Frame,img:Image,rgb:[u32],x:i64,y:i64,width:i64,height:i64,dist:f64,k:u64) {
     if width<=0 || height<=0 { return }
+    if width==img.w.to_i64() && height==img.h.to_i64() {
+        native_patch(mut f,img,rgb,x,y,dist,k)
+        return
+    }
     let limit:u64=if dist<0.0 { 200 } else { 168 }
     let x0=bound(x,0,320)
     let x1=bound(x+width,0,320)

@@ -80,11 +80,30 @@ pub fn plane(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,z:f64,pic:u64,light:u64) {
         }
     }
 }
+// Select the addressing mode once per column. Preserve multiply/divide order
+// to avoid moving a sample to a neighbouring texel at an exact boundary.
+@inline(always)
+pub fn wall_pow2(mut f:Frame,img:Image,rgb:[u32],r:Ray,lo:u64,hi:u64,x:u64,anchor:f64,t:f64,k:u64) {
+    let mask=img.h.to_i64()-1
+    let origin=anchor-r.eye
+    for i in lo..hi {
+        let p=i*320+r.col
+        let v=origin+(i.to_f64()-83.5)*t/176.0
+        let y=(v.floor().to_i64()&mask).to_u64()
+        let c=img.data[y*img.w+x].to_u64()&255
+        f.color[p]=rgb[k+c]
+        f.depth[p]=t
+    }
+}
 pub fn wall(mut f:Frame,a:Art,r:Ray,lo:u64,hi:u64,tex:u64,u:f64,anchor:f64,t:f64,light:u64) {
     if hi<=lo { return }
     let img=a.images[tex]
     let x=wrap(u,img.w)
     let k=shade(light,t)
+    if img.h&(img.h-1)==0 {
+        wall_pow2(mut f,img,a.rgb,r,lo,hi,x,anchor,t,k)
+        return
+    }
     for i in lo..hi {
         let p=i*320+r.col
         let v=anchor-r.eye+(i.to_f64()-83.5)*t/176.0

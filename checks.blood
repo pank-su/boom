@@ -47,6 +47,39 @@ test "projected column intervals keep visible edges, including near-plane crossi
     assert span_mask(-10.0,1.0,5.0,2.0)&0x8000!=0
 }
 
+test "unscaled native patches clip at left and bottom without changing depth on holes" {
+    let f=frame()
+    let patch_image=blank(4,2)
+    patch_image.data[1]=0
+    patch_image.data[3]=1
+    let table:[u32;2]=[82,171]
+    native_patch(mut f,patch_image,table,-1,199,-2.0,0)
+    assert f.color[63680]==82 && f.color[63681]==0 && f.color[63682]==171
+    assert f.depth[63680]== -2.0 && f.depth[63681]==0.0
+    native_patch(mut f,patch_image,table,-3,199,-2.0,0)
+    assert f.color[63680]==82
+    native_patch(mut f,patch_image,table,319, -1, -2.0,0)
+    assert f.color[319]==0
+}
+
+test "wall columns with power of two repeat identically for negative texture origins" {
+    for h in [1u64,16,64,128,256,512] {
+        let a=Art { images:[],ids:Map.new(),rgb:Vec.filled<u32>(8192,0),sky:0 }
+        let f=frame()
+        let img=blank(3,h)
+        for i in 0..h { img.data[i*3+1]=(i&255).to_u16(); a.rgb[i&255]=i.to_u32()&255 }
+        a.images.push(move img)
+        let ray=Ray { x:0.0,y:0.0,vx:1.0,vy:0.0,eye:44.75,col:270,sky_x:0.0 }
+        for dist in [0.05f64,15.75,32.0,63.0] {
+            wall_pow2(mut f,a.images[0],a.rgb,ray,12,164,1,-17.5,dist,0)
+            for i:u64 in 12..164 {
+                let expected=wrap(-17.5-44.75+(i.to_f64()-83.5)*dist/176.0,h)
+                assert f.color[i*320+270]==(expected&255).to_u32() && f.depth[i*320+270]==dist
+            }
+        }
+    }
+}
+
 test "a 64x64 flat repeats on both sides of zero" {
     assert wrap(-1.0,64)==63
     assert wrap(-64.5,64)==63

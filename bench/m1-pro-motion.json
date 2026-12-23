@@ -1,0 +1,54 @@
+{
+  "level": "E1M6",
+  "commands": 700,
+  "warmups": 1,
+  "runs": 9,
+  "metric": "process wall clock, including startup and shutdown; no screen wipe",
+  "clip_sha256": "5ee8917a7ba6ec4165e86e2a9782b8c1466b9385b607d84901ce19844f79b4b2",
+  "boom_checksum": "7387800905077345388",
+  "wall_ns": {
+    "BOOM": [
+      239709500,
+      239157625,
+      240214667,
+      238686334,
+      240266875,
+      239066209,
+      243870458,
+      240725625,
+      238756542
+    ],
+    "doomgeneric": [
+      166152083,
+      167624125,
+      166211292,
+      165441583,
+      165111208,
+      165941458,
+      165321875,
+      165974417,
+      165212208
+    ],
+    "Chocolate Doom": [
+      108257584,
+      108832333,
+      108101500,
+      107800708,
+      111213958,
+      108139250,
+      106760750,
+      110724833,
+      106340167
+    ]
+  },
+  "median_ms": {
+    "BOOM": 239.709,
+    "doomgeneric": 165.941,
+    "Chocolate Doom": 108.139
+  },
+  "commands_per_second": {
+    "BOOM": 2920.2,
+    "doomgeneric": 4218.4,
+    "Chocolate Doom": 6473.1
+  }
+}

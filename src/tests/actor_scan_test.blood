@@ -1,0 +1,15 @@
+namespace doomport
+
+test "inactive actor scan decrements only a live ticking slot" {
+    let x=create_actor(3004,0.0,0.0,0.0,0,false,ActorClock { lastlook:1,tics:2,reaction:3 })
+    let things:Vec<Thing>=[]
+    for kind in [0u64,72,88,3004,3004] { let t=x; t.kind=kind; things.push(t) }
+    things[3].clock.tics= -1
+    for i in 0..5u64 { assert !action_due(mut things[i]) }
+    for i in 0..3u64 { assert things[i].clock.tics==2 }
+    assert things[3].clock.tics== -1 && things[4].clock.tics==1
+    assert action_due(mut things[4])
+    assert things[4].clock.tics==1 && things[4].clock.lastlook==1
+    things[4].clock.tics=0
+    assert action_due(mut things[4])
+}

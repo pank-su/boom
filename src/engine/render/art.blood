@@ -9,6 +9,20 @@ pub struct Art { images: Vec<Image>, ids:Map<u64,u64>, rgb:Vec<u32>, sky:u64 }
 pub fn blank(w:u64,h:u64) -> Image {
     Image { w,h,data:Vec.filled<u16>(w*h,256),left:0,top:0,source:.None }
 }
+// Post sources have a byte-sized length and a signed 16-bit map origin.
+// Clip the run once instead of testing its vertical extent for every pixel.
+@inline(always)
+pub fn post_column(mut img:Image,x:u64,y:i64,src:[u8]) {
+    if y>=img.h.to_i64() || y<= -src.len().to_i64() { return }
+    let first=if y<0 { (-y).to_u64() } else { 0u64 }
+    let top=std.num.max(y,0i64).to_u64()
+    let size=std.num.min(src.len()-first,img.h-top)
+    let pos=top*img.w+x
+    for i in 0..size {
+        img.data[pos]=src[first+i].to_u16()
+        pos+=img.w
+    }
+}
 pub fn stamp(mut img:Image,b:[u8],ox:i64,oy:i64) {
     if b.len()<8 { return }
     let w=word(b,0)
@@ -21,10 +35,7 @@ pub fn stamp(mut img:Image,b:[u8],ox:i64,oy:i64) {
             let y=b[p].to_i64()+oy
             let n=b[p+1].to_u64()
             if p+n+4>b.len() { break }
-            for j in 0..n {
-                let yy=y+j.to_i64()
-                if yy>=0 && yy<img.h.to_i64() { img.data[yy.to_u64()*img.w+x.to_u64()]=b[p+3+j].to_u16() }
-            }
+            post_column(mut img,x.to_u64(),y,b[p+3..p+3+n])
             p+=n+4
         }
     }
@@ -127,7 +138,7 @@ pub fn thing_name(n:u64) -> u64 {
     }
 }
 pub fn assets(b:[u8],d:[Lump],mut w:Level) -> Art {
-    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let a=Art { images:Vec.with_capacity<Image>(1024),ids:Map.with_capacity<u64,u64>(1024),rgb:Vec.with_capacity<u32>(8192),sky:0 }
     let base=blank(1,1)
     base.data[0]=0
     put(mut a,0,move base)

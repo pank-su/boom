@@ -1,0 +1,28 @@
+namespace doomport
+
+// Sample actual points, not just endpoint cells. This checks both travel
+// directions, clamped outside endpoints and exact intersections at corners.
+test "sight bands retain cells touched by the whole ray and narrow diagonals" {
+    let grid=Grid { x: -256.0,y: -256.0,cols:5,rows:5,cells:[] }
+    let checked:u64=0
+    for ax in [-460.0f64, -256.0, -127.9999,0.0,127.9999,256.0,422.0] {
+        for ay in [-388.0f64, -128.0,0.00001,128.0,325.0] {
+            for bx in [-350.0f64, -128.0,0.0,255.9999,512.0] {
+                for by in [-600.0f64, -128.0,0.0,128.0,300.0] {
+                    let lo=cell(grid,std.num.min(ax,bx),std.num.min(ay,by))
+                    let hi=cell(grid,std.num.max(ax,bx),std.num.max(ay,by))
+                    for i in 0..129u64 {
+                        let k=i.to_f64()/128.0
+                        let id=cell(grid,ax+(bx-ax)*k,ay+(by-ay)*k)
+                        let band=sight_band(grid,lo,hi,id/5,ax,ay,bx-ax,by-ay)
+                        assert band.left<=id%5 && id%5<=band.right
+                        assert band.left>=lo%5 && band.right<=hi%5
+                        checked+=1
+                    }
+                }
+            }
+        }
+    }
+    let mid=sight_band(grid,0,24,2,-250.0,-250.0,550.0,550.0)
+    assert checked>0 && mid.left>0 && mid.right<4
+}

@@ -1,0 +1,16 @@
+namespace doomport
+
+test "clipped posts preserve transparent gaps and every in-range row" {
+    let src:[u8;6]=[0,2,255,41,0,92]
+    for dx in 0..3u64 {
+        for y in -9i64..9 {
+            let img=blank(3,4)
+            post_column(mut img,dx,y,src)
+            for i in 0..12u64 {
+                let j=(i/3).to_i64()-y
+                let c=if j>=0 && j<6 && i%3==dx { src[j.to_u64()].to_u16() } else { 256u16 }
+                assert img.data[i]==c
+            }
+        }
+    }
+}

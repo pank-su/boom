@@ -36,6 +36,39 @@ class Prefix(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             signature('Woof', 255, log, 350)
 
+    def test_control_ports_must_finish_each_view(self):
+        for engine, tag in [('PrBoom+', 'PRPLUS'), ('DSDA-Doom', 'DSDA')]:
+            good = f'BOOM_{tag} 350 350 320 200 1 77\n'
+            self.assertIsNone(signature(engine, 0, good, 350))
+            for bad in (good*2, good.replace('350 350','350 349'), good.replace('320','640'),
+                        good.replace('1 77','1 0'), good.replace(tag,'WOOF'), 'timed 350 gametics in 9 realtics'):
+                with self.subTest(engine=engine,bad=bad), self.assertRaises(RuntimeError):
+                    signature(engine, 0, bad, 350)
+            with self.assertRaises(RuntimeError):
+                signature(engine, 255, good, 350)
+
+    def test_demo3_and_prefix_boundaries(self):
+        from run import demo_prefix
+        header = bytes([109, 3, 1, 22, 0, 0, 0, 0, 0, 1, 0, 0, 0])
+        for n in (350, 700):
+            body = bytes([1, 128, 0, 0])*n
+            clip = header + body + b'\x80'
+            self.assertEqual(demo_prefix(clip, n, 'MAP22'), clip)
+            for broken in (clip[:-1], header + b'\x80'+body[1:] + b'\x80',
+                           header[:10]+b'\x01'+clip[11:], header[:3]+b'\x03'+clip[4:]):
+                with self.assertRaises(ValueError):
+                    demo_prefix(broken, n, 'MAP22')
+
+    def test_counted_classic_controls_reject_startup_frame_loss(self):
+        timer = 'timed 350 gametics in 9 realtics (1361.111 fps)\n'
+        for engine, tag in [('doomgeneric', 'DG'), ('Chocolate Doom', 'CHOC')]:
+            good = f'BOOM_{tag} 350 350 320 200 1 77\n'
+            self.assertIsNone(signature(engine, 255, good+timer, 350, checked_classic=True))
+            for log in (timer, good, good+good+timer, good.replace('350 350','350 349')+timer,
+                        good.replace('1 77', '1 0')+timer, good+timer.replace('350','700')):
+                with self.assertRaises(RuntimeError):
+                    signature(engine, 255, log, 350, checked_classic=True)
+
     def test_exact_live_interval(self):
         log = 'frames=350 ns=10 checksum=924 moving=270 simulated=350 kills=1 hp=75 secrets=0\n'
         self.assertEqual(signature('BOOM', 0, log, 350), ('924', 270, 75))

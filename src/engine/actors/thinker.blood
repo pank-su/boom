@@ -1,8 +1,32 @@
 // GPL-2.0-or-later. Stateful single-player enemy behavior. Boss routines are incomplete.
 namespace doomport
 
+// Only visit the column interval crossed within each 128-unit grid row.
+// This narrows the old bounding rectangle, never the final segment test.
+@derive(Copy)
+pub struct SightBand { left:u64,right:u64 }
+@inline(always)
+pub fn sight_band(g:Grid,first:u64,last:u64,row_id:u64,x:f64,y:f64,dx:f64,dy:f64) -> SightBand {
+    let left=first%g.cols
+    let right=last%g.cols
+    if first/g.cols==last/g.cols || right-left<2 || dy==0.0 { return SightBand { left,right } }
+    let y0=g.y+128.0*row_id.to_f64()
+    let y1=y0+128.0
+    // Out-of-map endpoints are clamped to the first or last grid row.
+    let a=if row_id==first/g.cols { if dy>0.0 { 0.0 } else { 1.0 } } else { (y0-y)/dy }
+    let b=if row_id==last/g.cols { if dy>0.0 { 1.0 } else { 0.0 } } else { (y1-y)/dy }
+    let u=x+dx*a
+    let v=x+dx*b
+    // Match make_grid's endpoint margin and retain both cells at a corner.
+    let lo=((std.num.min(u,v)-g.x-0.01)/128.0).floor().to_i64()
+    let hi=((std.num.max(u,v)-g.x+0.01)/128.0).floor().to_i64()
+    SightBand { left:bound(lo,left,right),right:bound(hi,left,right) }
+}
+
 priv fn sight(w:Level,t:Thing,p:Player) -> bool {
-    let source=sector_at(w,t.x,t.y)
+    sight_from(w,t,p,sector_at(w,t.x,t.y))
+}
+priv fn sight_from(w:Level,t:Thing,p:Player,source:u64) -> bool {
     let target=sector_at(w,w.x,w.y)
     let bit=source*w.rooms.len()+target
     if bit/8<w.reject.len() && w.reject[bit/8].to_u64()&(1u64<<(bit&7))!=0 { return false }
@@ -15,7 +39,8 @@ priv fn sight(w:Level,t:Thing,p:Player) -> bool {
     let last=cell(w.grid,std.num.max(t.x,w.x),std.num.max(t.y,w.y))
     let cols=w.grid.cols
     for y in first/cols..=last/cols {
-        for x in first%cols..=last%cols {
+        let band=sight_band(w.grid,first,last,y,t.x,t.y,dx,dy)
+        for x in band.left..=band.right {
             for id in w.grid.cells[y*cols+x] {
                 let e=w.lines[id]
                 let frac=cross_at(e,t.x,t.y,dx,dy)
@@ -42,14 +67,14 @@ priv fn to_player(w:Level,t:Thing) -> u64 {
 priv fn sees_player(w:Level,mut t:Thing,p:Player) -> bool {
     if p.hp<=0 { return false }
     let sector=sector_at(w,t.x,t.y)
-    if sector<w.heard.len() && w.heard[sector] && (!t.ambush || sight(w,t,p)) { return true }
+    if sector<w.heard.len() && w.heard[sector] && (!t.ambush || sight_from(w,t,p,sector)) { return true }
     // In a one-player game the scan pauses before slot zero when lastlook was one.
     let skip=t.clock.lastlook==1
     t.clock.lastlook=0
     if skip { return false }
     let delta=(to_player(w,t)+4294967296-t.angle)&4294967295
     if delta>1073741824 && delta<3221225472 && approach_distance(t.x-w.x,t.y-w.y)>64.0 { return false }
-    sight(w,t,p)
+    sight_from(w,t,p,sector)
 }
 
 // Sound can cross one sound-blocking line. Revisit via a cheaper path when needed.
@@ -171,11 +196,17 @@ priv fn cycle_item(mut t:Thing,a:Art) {
     let id=picture(a,thing_name(k)+(frame_no<<32))
     if id!=0 { t.pic=id }
 }
+// Check the in-place clock before copying an entire actor into the action.
+@inline(always)
+pub fn action_due(mut t:Thing) -> bool {
+    if t.kind==0 || t.clock.tics<0 || stationary_target(t.kind) { return false }
+    if t.clock.tics>1 { t.clock.tics-=1; return false }
+    true
+}
 pub fn think(mut w:Level,mut p:Player,a:Art) {
     for id in 0..w.things.len() {
+        if !action_due(mut w.things[id]) { continue }
         let t=w.things[id]
-        if t.kind==0 || t.clock.tics<0 || stationary_target(t.kind) { continue }
-        if t.clock.tics>1 { w.things[id].clock.tics-=1; continue }
         if !shootable(t) || t.kind==2035 { cycle_item(mut t,a) }
         else if t.mind.state==Behavior.Wait {
             t.clock.tics=initial_tics(t.kind)

@@ -2,7 +2,26 @@
 
 Astra measured native release builds on an Apple M1 Pro running macOS 26.3, Blood 0.0.19 `--release --opt 3` and Freedoom 0.13.0. Lower wall time is better. These are separate processes, including IWAD loading, startup and shutdown. **They do not measure display FPS, browser speed or the speed of a language.**
 
-## Native CPU rendering
+## Per-frame and queued rendering: four engines
+
+**BOOM had the lowest median process time in all four tests.** In `immediate` mode it finishes the same 320×200 frame used by the SDL game loop before advancing to the next command. It does not display the frame or wait for the real-time clock. In `timedemo` mode it can draw independent snapshots in batches. The reference executables are unchanged between rows. These are native throughput tests, not measurements of interactive latency.
+
+| BOOM path | Map | BOOM | Chocolate Doom | doomgeneric | Woof | Time saved vs. runner-up |
+|---|---|---:|---:|---:|---:|---:|
+| immediate | E1M6 | 51.574 ms | 71.649 ms | 96.281 ms | 221.878 ms | 28.02% |
+| immediate | MAP03 | 42.079 ms | 46.796 ms | 69.179 ms | 161.470 ms | 10.08% |
+| timedemo | E1M6 | 47.532 ms | 71.702 ms | 95.812 ms | 221.871 ms | 33.71% |
+| timedemo | MAP03 | 37.955 ms | 46.822 ms | 68.981 ms | 161.863 ms | 18.94% |
+
+[Raw samples, checksums, Woof completion records and binary hashes](results/m1-pro-live.json) · BOOM source tree `f3dfd08b3f6f75374a9bb6fe1f2c81cdae8f5fe2`. Each cell pools three series of 12 measured runs after one warmup per series. The order rotates after each round. BOOM finished first in 140 of the 144 measured rounds. For each engine and map, the input was the first 350 commands of DEMO1 from the corresponding Freedoom campaign. BOOM finished at 64 HP and 108 HP respectively. The 700-command E1M6 attempt still fails the live interval check at 490 simulated tics.
+
+This comparison uses each engine's own CPU implementation, not a single-core budget. BOOM uses the default Blood pool on an eight-core M1 Pro. The native window and `immediate` now reuse workers for the lifetime of a level. The caller renders the leftmost band while up to four workers draw the rest, with a short bounded spin before parking. The workers share immutable geometry, not mutable simulation state. The offline queue is separate. Neither path skips frames or reads precomputed results. The browser does not use these threads.
+
+The engines differ in gameplay, renderer, initialization and framebuffer conversion. Woof, for example, finished E1M6 at 100 HP, not 64. The results apply to the pinned builds and inputs, not every port or platform. The previous BOOM release and this tree produced **identical bytes** for both clips in separate dump builds: 350 frames per map, with one and five threads in `immediate` and eight in `timedemo`. All 420 E1M1 recording frames and the PCM stream matched too. Frame dumping was disabled for timing.
+
+Against BOOM `6389b04`, alternating 12 pairs saved 66.14% on E1M1 recording logic without file output (106.517 → 36.069 ms) and 66.73% on E1M6 offline replay (143.671 → 47.801 ms). All 12 pairs per workload improved. Those are independent measurements, not the table above.
+
+## Historical: first parallel renderer
 
 BOOM was fastest of **three tested builds** in offline replay on both maps. Each row is the median of 27 process times per engine: three runs of `bench/run.py`, each with one warmup, nine samples and rotating engine order. The first 350 commands of each campaign’s DEMO1 were shared by all engines. The M1 Pro has eight CPU cores. BOOM used Blood's default worker pool, not a single-core budget. [Raw samples, hashes and immediate-render probe](results/m1-pro-parallel.json).
 
@@ -22,7 +41,7 @@ BOOM was fastest of **three tested builds** in offline replay on both maps. Each
 
 Chocolate Doom won the immediate MAP03 test. The ports do not produce identical game states or images. These results do not establish a record across all maps, ports, devices or browser builds. BOOM's 700-command E1M6 attempt was excluded because only 490 tics were simulated before death.
 
-### Before and after
+### Before and after the first parallel renderer
 
 [12 alternating pairs per workload](results/parallel-pairs.json), one warmup per executable. Baseline `6389b04bc3ba6bc3240d5b240ba64cc7c2fd5a59`, candidate source tree `6fbe388996b703fda948c1e47bf5f426651639cb`. The measurements below are independent of the three-engine runs.
 
@@ -66,7 +85,7 @@ All three receive the same input but produce different game states and images. T
 
 `run.py` checks the selected campaign’s IWAD hash, preserves the demo header and appends the end marker. It uses `perf_counter_ns`, not the internal tic timer. Audio, screen presentation and the initial timed wipe are off. Software rendering remains enabled. Chocolate Doom uses `-noblit`; doomgeneric converts the framebuffer but has an empty `DG_DrawFrame`.
 
-The C references must report the expected number of gametics and exit with 0 or 255. Their health is not checked. BOOM must process every command, move, finish alive, and repeat its sampled checksum, movement count and final HP. Passing this check does not imply synchronized play.
+Chocolate Doom and doomgeneric must report the expected number of gametics and exit with 0 or 255. Their health and exact view counts are not independently checked. The optional [Woof adapter](woof.py) disables the wipe and replaces the final dialog with counters. Stock Woof executes one tic before its display loop, so an initial test produced 349 views for 350 commands. That run was excluded. The adapter calls `D_Display` once after that first tic, without advancing the simulation, and checks every view's dimensions. `run.py` requires 350 gametics, 350 player views at 320×200, positive final health and exit code 0 for the reported intervals. BOOM must process every command, move, finish alive, and repeat its sampled checksum, movement count and final HP. The `--immediate` path must also report a completed frame per command. Passing these checks does not imply synchronized play.
 
 ### Reproduce
 
@@ -80,13 +99,43 @@ git -C "$tmp/dg" checkout --detach e257a09527062bfb986b6e5e0780839b6cbd5b71
 git clone https://github.com/chocolate-doom/chocolate-doom.git "$tmp/choc"
 git -C "$tmp/choc" checkout --detach 410d96855b5df5410ff591a90efeafa889119224
 python3 bench/references.py "$tmp/dg/doomgeneric" "$tmp/choc" "$tmp/build"
+```
+
+For the four-engine comparison, also build the pinned optional reference. These commands install SDL3_net and OpenAL Soft into a temporary prefix. SDL3 is already needed by the native game.
+
+```sh
+set -e
+git clone https://github.com/libsdl-org/SDL_net.git "$tmp/net"
+git -C "$tmp/net" checkout --detach 1a84a2a6b9663572f77e2eb5348d42845bac0053
+cmake -G Ninja -S "$tmp/net" -B "$tmp/net-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$tmp/deps" -DSDLNET_SAMPLES=OFF
+cmake --build "$tmp/net-build" --target install -j 4
+git clone https://github.com/kcat/openal-soft.git "$tmp/al"
+git -C "$tmp/al" checkout --detach dc7d7054a5b4f3bec1dc23a42fd616a0847af948
+cmake -G Ninja -S "$tmp/al" -B "$tmp/al-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$tmp/deps" -DALSOFT_EXAMPLES=OFF -DALSOFT_UTILS=OFF -DALSOFT_NO_CONFIG_UTIL=ON
+cmake --build "$tmp/al-build" --target install -j 4
+git clone https://github.com/fabiangreffrath/woof.git "$tmp/woof"
+git -C "$tmp/woof" checkout --detach 40f9b4371acf50267f71d07aef137f6f617f2c3b
+CMAKE_PREFIX_PATH="$tmp/deps" python3 bench/woof.py "$tmp/woof" "$tmp/woof-ref"
+
+unset BLOOD_THREADS
 for trial in 1 2 3; do
-  python3 bench/run.py --level E1M6 --commands 350 /path/to/freedoom1.wad ./boom "$tmp/build/dg-nowipe" "$tmp/build/choc-build/src/chocolate-doom" || exit 1
-  python3 bench/run.py --level MAP03 --commands 350 /path/to/freedoom2.wad ./boom "$tmp/build/dg-nowipe" "$tmp/build/choc-build/src/chocolate-doom" || exit 1
+  for map in E1M6 MAP03; do
+    case "$map" in
+      E1M6) wad=/path/to/freedoom1.wad ;;
+      MAP03) wad=/path/to/freedoom2.wad ;;
+    esac
+    for mode in immediate timedemo; do
+      flag=
+      if [ "$mode" = immediate ]; then flag=--immediate; fi
+      python3 bench/run.py $flag --level "$map" --commands 350 "$wad" ./boom \
+        "$tmp/build/dg-nowipe" "$tmp/build/choc-build/src/chocolate-doom" \
+        --woof "$tmp/woof-ref/build/src/woof" > "$tmp/$map-$mode-$trial.json"
+    done
+  done
 done
 ```
 
-For each map and engine, pool the three `wall_ns` arrays and take their median, not the median of the three summaries. `boom_loop_ns` is only a BOOM diagnostic. To reproduce the immediate probe, use a separate clean checkout of the candidate code, extract `immediate_probe.diff` from the JSON report using `jq -jr`, apply it with `git apply`, rebuild and run each map once. Keep this probe out of the offline sample set.
+Pool `wall_ns` by map, mode and engine before taking the median. `boom_loop_ns` is only a BOOM diagnostic. Omitting `--woof` selects the original three-engine protocol (nine samples per invocation). The historical `immediate_probe.diff` applies only to the older, three-engine tree; use the built-in `--immediate` switch for the current renderer.
 
 ## Historical runs
 

@@ -1,0 +1,1557 @@
+{
+  "source_tree": "f3dfd08b3f6f75374a9bb6fe1f2c81cdae8f5fe2",
+  "host": "Apple M1 Pro, 8 cores, macOS 26.3 arm64",
+  "build": "Blood 0.0.19 --release --opt 3, BLOOD_THREADS unset",
+  "woof_source": "40f9b4371acf50267f71d07aef137f6f617f2c3b",
+  "metric": "process wall time including startup and shutdown, 350 active commands. Not display FPS.",
+  "modes": {
+    "immediate": {
+      "E1M6": {
+        "samples_per_engine": 36,
+        "pooled_median_ms": {
+          "BOOM": 51.574,
+          "Chocolate Doom": 71.649,
+          "doomgeneric": 96.281,
+          "Woof": 221.878
+        },
+        "runner_up_time_saved_percent": 28.02,
+        "boom_fastest_rounds": 35,
+        "series": [
+          {
+            "level": "E1M6",
+            "boom_mode": "immediate",
+            "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+            "boom_checksum": "902498474918615363",
+            "boom_moving": 321,
+            "boom_hp": 64,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              49859416,
+              37523500,
+              37551500,
+              37984500,
+              38790375,
+              37120625,
+              37072708,
+              42490041,
+              63529791,
+              38993708,
+              42757375,
+              39260083
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                64522708,
+                50850500,
+                51053333,
+                51691083,
+                51881625,
+                50586500,
+                49930250,
+                55224750,
+                77141667,
+                53627542,
+                56050333,
+                52872500
+              ],
+              "doomgeneric": [
+                94051750,
+                95407959,
+                95227083,
+                94688625,
+                95812250,
+                95142916,
+                95544834,
+                96381458,
+                96702250,
+                94858583,
+                96033583,
+                95298625
+              ],
+              "Chocolate Doom": [
+                72068166,
+                72852791,
+                71521167,
+                71056000,
+                70653750,
+                71258125,
+                73379792,
+                71160084,
+                70988458,
+                71061958,
+                70044625,
+                71776833
+              ],
+              "Woof": [
+                227836125,
+                222118250,
+                227085542,
+                219615500,
+                221296750,
+                221314333,
+                221637709,
+                220899542,
+                218599167,
+                221400167,
+                222366417,
+                230322834
+              ]
+            },
+            "median_ms": {
+              "BOOM": 52.377,
+              "doomgeneric": 95.353,
+              "Chocolate Doom": 71.209,
+              "Woof": 221.519
+            },
+            "commands_per_second": {
+              "BOOM": 6682.3,
+              "doomgeneric": 3670.6,
+              "Chocolate Doom": 4915.1,
+              "Woof": 1580.0
+            }
+          },
+          {
+            "level": "E1M6",
+            "boom_mode": "immediate",
+            "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+            "boom_checksum": "902498474918615363",
+            "boom_moving": 321,
+            "boom_hp": 64,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              37403500,
+              38394166,
+              37906791,
+              38323750,
+              39081833,
+              37553417,
+              37160625,
+              39485166,
+              37832166,
+              38116875,
+              38501333,
+              39779042
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                50883583,
+                51777833,
+                51294792,
+                51974875,
+                52997750,
+                51190125,
+                50663333,
+                53480084,
+                50979709,
+                51350041,
+                52082042,
+                53130792
+              ],
+              "doomgeneric": [
+                95021625,
+                96133834,
+                95988958,
+                96196292,
+                96612541,
+                103696583,
+                95933000,
+                96369500,
+                96789708,
+                94971166,
+                96562084,
+                95994958
+              ],
+              "Chocolate Doom": [
+                73661292,
+                71317375,
+                70723292,
+                72517875,
+                72652875,
+                72533000,
+                70821791,
+                70006667,
+                70312791,
+                72619417,
+                72309750,
+                72149083
+              ],
+              "Woof": [
+                220435791,
+                217052666,
+                218548917,
+                216061792,
+                234032500,
+                4839662833,
+                218703792,
+                220340250,
+                224078791,
+                215768500,
+                224355875,
+                222333500
+              ]
+            },
+            "median_ms": {
+              "BOOM": 51.564,
+              "doomgeneric": 96.165,
+              "Chocolate Doom": 72.229,
+              "Woof": 220.388
+            },
+            "commands_per_second": {
+              "BOOM": 6787.7,
+              "doomgeneric": 3639.6,
+              "Chocolate Doom": 4845.7,
+              "Woof": 1588.1
+            }
+          },
+          {
+            "level": "E1M6",
+            "boom_mode": "immediate",
+            "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+            "boom_checksum": "902498474918615363",
+            "boom_moving": 321,
+            "boom_hp": 64,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              37386667,
+              37687209,
+              37726250,
+              37858375,
+              38915958,
+              37902000,
+              37735292,
+              37458375,
+              48087125,
+              38880791,
+              37879041,
+              37784833
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                51369041,
+                51120916,
+                51893209,
+                51253000,
+                54105375,
+                51457208,
+                51262417,
+                50760292,
+                61147583,
+                53987834,
+                50981208,
+                51392791
+              ],
+              "doomgeneric": [
+                96494917,
+                96824292,
+                96704708,
+                97896834,
+                96306041,
+                96687958,
+                97831208,
+                96473917,
+                96862333,
+                96332958,
+                96255292,
+                96393500
+              ],
+              "Chocolate Doom": [
+                70345625,
+                71504875,
+                72042375,
+                72080958,
+                71094958,
+                72467792,
+                71845292,
+                71301750,
+                71953084,
+                71310166,
+                71943917,
+                77305333
+              ],
+              "Woof": [
+                222471334,
+                219052541,
+                222233125,
+                222623250,
+                243022792,
+                219262292,
+                226918250,
+                221570583,
+                229285084,
+                4839906708,
+                219612333,
+                223173166
+              ]
+            },
+            "median_ms": {
+              "BOOM": 51.381,
+              "doomgeneric": 96.591,
+              "Chocolate Doom": 71.895,
+              "Woof": 222.547
+            },
+            "commands_per_second": {
+              "BOOM": 6811.9,
+              "doomgeneric": 3623.5,
+              "Chocolate Doom": 4868.2,
+              "Woof": 1572.7
+            }
+          }
+        ]
+      },
+      "MAP03": {
+        "samples_per_engine": 36,
+        "pooled_median_ms": {
+          "BOOM": 42.079,
+          "Chocolate Doom": 46.796,
+          "doomgeneric": 69.179,
+          "Woof": 161.47
+        },
+        "runner_up_time_saved_percent": 10.08,
+        "boom_fastest_rounds": 34,
+        "series": [
+          {
+            "level": "MAP03",
+            "boom_mode": "immediate",
+            "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+            "boom_checksum": "3077442607361159578",
+            "boom_moving": 329,
+            "boom_hp": 108,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              29657000,
+              32253209,
+              27936458,
+              28968458,
+              28294541,
+              30074333,
+              28297416,
+              28620208,
+              27786083,
+              28712208,
+              28443625,
+              28248500
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                42698042,
+                45247125,
+                40976083,
+                42179084,
+                41181834,
+                43174208,
+                40875292,
+                42262500,
+                41145417,
+                42560834,
+                41629083,
+                41610125
+              ],
+              "doomgeneric": [
+                70940750,
+                70025750,
+                68320000,
+                68028542,
+                68333042,
+                68871209,
+                68733292,
+                68584417,
+                70066500,
+                68467459,
+                67839375,
+                69295750
+              ],
+              "Chocolate Doom": [
+                46360084,
+                45602666,
+                46157709,
+                46328000,
+                45948541,
+                47328417,
+                49312709,
+                46517583,
+                46811459,
+                48163041,
+                47187750,
+                47919000
+              ],
+              "Woof": [
+                164068834,
+                161304209,
+                161254667,
+                157291708,
+                159727167,
+                161223583,
+                161210375,
+                161310500,
+                160416250,
+                159778416,
+                161852084,
+                158941083
+              ]
+            },
+            "median_ms": {
+              "BOOM": 41.904,
+              "doomgeneric": 68.659,
+              "Chocolate Doom": 46.665,
+              "Woof": 161.217
+            },
+            "commands_per_second": {
+              "BOOM": 8352.4,
+              "doomgeneric": 5097.7,
+              "Chocolate Doom": 7500.3,
+              "Woof": 2171.0
+            }
+          },
+          {
+            "level": "MAP03",
+            "boom_mode": "immediate",
+            "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+            "boom_checksum": "3077442607361159578",
+            "boom_moving": 329,
+            "boom_hp": 108,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              30125459,
+              29076291,
+              28539750,
+              28381083,
+              28383250,
+              29644750,
+              42171333,
+              28329125,
+              28632708,
+              37247875,
+              28118583,
+              28633625
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                43107542,
+                42807667,
+                42124625,
+                40906292,
+                41708792,
+                43938625,
+                54866291,
+                41682292,
+                41808583,
+                50080459,
+                41265458,
+                42033583
+              ],
+              "doomgeneric": [
+                68600000,
+                68247167,
+                69205333,
+                69655500,
+                68357708,
+                69252166,
+                70756000,
+                69202584,
+                68954542,
+                68682834,
+                68761083,
+                69398042
+              ],
+              "Chocolate Doom": [
+                47601750,
+                46612083,
+                46889334,
+                46672917,
+                46057042,
+                46696292,
+                47373125,
+                46441459,
+                45666625,
+                46670250,
+                46779542,
+                47104541
+              ],
+              "Woof": [
+                161517000,
+                164278541,
+                162511083,
+                160788125,
+                162069375,
+                5768694459,
+                163374417,
+                163207375,
+                160681333,
+                162773875,
+                163555250,
+                162074084
+              ]
+            },
+            "median_ms": {
+              "BOOM": 42.079,
+              "doomgeneric": 69.079,
+              "Chocolate Doom": 46.685,
+              "Woof": 162.642
+            },
+            "commands_per_second": {
+              "BOOM": 8317.7,
+              "doomgeneric": 5066.7,
+              "Chocolate Doom": 7497.1,
+              "Woof": 2152.0
+            }
+          },
+          {
+            "level": "MAP03",
+            "boom_mode": "immediate",
+            "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+            "boom_checksum": "3077442607361159578",
+            "boom_moving": 329,
+            "boom_hp": 108,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              28838083,
+              28894041,
+              28777125,
+              27696083,
+              30078791,
+              28242625,
+              30108541,
+              30152125,
+              27624625,
+              28340541,
+              27847666,
+              28635416
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                41840875,
+                42453125,
+                42521083,
+                40778083,
+                43541833,
+                41780750,
+                42945042,
+                42766125,
+                40869958,
+                41203500,
+                41471292,
+                42200375
+              ],
+              "doomgeneric": [
+                70559209,
+                69248708,
+                69513000,
+                69379125,
+                68623833,
+                70842125,
+                69155083,
+                69477709,
+                69130458,
+                69733167,
+                69234875,
+                68680875
+              ],
+              "Chocolate Doom": [
+                46688125,
+                47125541,
+                48561750,
+                47450666,
+                49579375,
+                46297875,
+                48691375,
+                53189167,
+                46665959,
+                47121500,
+                46459083,
+                48654583
+              ],
+              "Woof": [
+                159826333,
+                160736917,
+                160866792,
+                160982583,
+                162889750,
+                163571375,
+                164456625,
+                168649916,
+                160796750,
+                161423583,
+                169026375,
+                4760214417
+              ]
+            },
+            "median_ms": {
+              "BOOM": 42.021,
+              "doomgeneric": 69.314,
+              "Chocolate Doom": 47.288,
+              "Woof": 162.157
+            },
+            "commands_per_second": {
+              "BOOM": 8329.2,
+              "doomgeneric": 5049.5,
+              "Chocolate Doom": 7401.4,
+              "Woof": 2158.4
+            }
+          }
+        ]
+      }
+    },
+    "timedemo": {
+      "E1M6": {
+        "samples_per_engine": 36,
+        "pooled_median_ms": {
+          "BOOM": 47.532,
+          "Chocolate Doom": 71.702,
+          "doomgeneric": 95.812,
+          "Woof": 221.871
+        },
+        "runner_up_time_saved_percent": 33.71,
+        "boom_fastest_rounds": 36,
+        "series": [
+          {
+            "level": "E1M6",
+            "boom_mode": "timedemo",
+            "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+            "boom_checksum": "902498474918615363",
+            "boom_moving": 321,
+            "boom_hp": 64,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              33407250,
+              34252416,
+              34229916,
+              33210542,
+              33611250,
+              36178916,
+              33143541,
+              33792875,
+              33766458,
+              34644875,
+              32975208,
+              33677834
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                46554667,
+                46832958,
+                47710833,
+                46460625,
+                46918042,
+                49440708,
+                46550458,
+                47169500,
+                47098417,
+                48535875,
+                46512334,
+                46580833
+              ],
+              "doomgeneric": [
+                94882417,
+                94697459,
+                94856666,
+                95520375,
+                94941875,
+                98286583,
+                95739750,
+                93924791,
+                95088333,
+                95577417,
+                95190458,
+                95146584
+              ],
+              "Chocolate Doom": [
+                71686584,
+                76179959,
+                70027542,
+                69849916,
+                72059125,
+                71935000,
+                72967375,
+                71626459,
+                72221667,
+                71945625,
+                70777167,
+                71392625
+              ],
+              "Woof": [
+                217307584,
+                218816292,
+                223495166,
+                221821833,
+                226861875,
+                223760458,
+                223543208,
+                218419417,
+                219680959,
+                219447625,
+                220240292,
+                227642584
+              ]
+            },
+            "median_ms": {
+              "BOOM": 46.876,
+              "doomgeneric": 95.117,
+              "Chocolate Doom": 71.811,
+              "Woof": 221.031
+            },
+            "commands_per_second": {
+              "BOOM": 7466.6,
+              "doomgeneric": 3679.7,
+              "Chocolate Doom": 4873.9,
+              "Woof": 1583.5
+            }
+          },
+          {
+            "level": "E1M6",
+            "boom_mode": "timedemo",
+            "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+            "boom_checksum": "902498474918615363",
+            "boom_moving": 321,
+            "boom_hp": 64,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              33968833,
+              34281958,
+              33138125,
+              34862333,
+              34459750,
+              33959791,
+              33768541,
+              33475875,
+              33096708,
+              34625666,
+              35521125,
+              33445666
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                48859875,
+                47204875,
+                46546167,
+                48255750,
+                47791958,
+                46731750,
+                49006291,
+                47493125,
+                45887250,
+                47717625,
+                48979583,
+                47575834
+              ],
+              "doomgeneric": [
+                95320125,
+                96075167,
+                95450250,
+                95958875,
+                95512792,
+                96364083,
+                96671000,
+                95726083,
+                96879750,
+                97355042,
+                95581541,
+                95453542
+              ],
+              "Chocolate Doom": [
+                71252875,
+                71589625,
+                71717458,
+                72249417,
+                71376500,
+                72098333,
+                70171292,
+                70568666,
+                79228958,
+                70902167,
+                73627791,
+                70979791
+              ],
+              "Woof": [
+                221241000,
+                221549667,
+                222948041,
+                218838500,
+                4830735625,
+                219977625,
+                226105292,
+                222131833,
+                221237709,
+                219113666,
+                224370791,
+                221361792
+              ]
+            },
+            "median_ms": {
+              "BOOM": 47.647,
+              "doomgeneric": 95.842,
+              "Chocolate Doom": 71.483,
+              "Woof": 221.456
+            },
+            "commands_per_second": {
+              "BOOM": 7345.7,
+              "doomgeneric": 3651.8,
+              "Chocolate Doom": 4896.3,
+              "Woof": 1580.5
+            }
+          },
+          {
+            "level": "E1M6",
+            "boom_mode": "timedemo",
+            "wad_sha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047",
+            "boom_checksum": "902498474918615363",
+            "boom_moving": 321,
+            "boom_hp": 64,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              33718666,
+              36239667,
+              33450416,
+              34510458,
+              33689333,
+              34382000,
+              34417834,
+              35050916,
+              34962292,
+              32744250,
+              34101000,
+              34640833
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100",
+              "BOOM_WOOF 350 350 320 200 1 100"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                47480333,
+                49417584,
+                46681917,
+                47771750,
+                47201417,
+                47667792,
+                47754500,
+                48489416,
+                50410709,
+                46104917,
+                47571583,
+                48201916
+              ],
+              "doomgeneric": [
+                96660041,
+                95509584,
+                95884708,
+                96765333,
+                96169375,
+                96550542,
+                97766417,
+                96073916,
+                96756916,
+                95901167,
+                96579166,
+                97360334
+              ],
+              "Chocolate Doom": [
+                74205250,
+                71343334,
+                91809292,
+                71640542,
+                72531292,
+                71307959,
+                71497667,
+                72453917,
+                70977000,
+                71831208,
+                73016875,
+                73456167
+              ],
+              "Woof": [
+                221697542,
+                224083000,
+                221920709,
+                223974416,
+                222549375,
+                224679875,
+                221718083,
+                220823125,
+                4826159542,
+                223973958,
+                223745709,
+                220264041
+              ]
+            },
+            "median_ms": {
+              "BOOM": 47.711,
+              "doomgeneric": 96.565,
+              "Chocolate Doom": 72.143,
+              "Woof": 223.148
+            },
+            "commands_per_second": {
+              "BOOM": 7335.8,
+              "doomgeneric": 3624.5,
+              "Chocolate Doom": 4851.5,
+              "Woof": 1568.5
+            }
+          }
+        ]
+      },
+      "MAP03": {
+        "samples_per_engine": 36,
+        "pooled_median_ms": {
+          "BOOM": 37.955,
+          "Chocolate Doom": 46.822,
+          "doomgeneric": 68.981,
+          "Woof": 161.863
+        },
+        "runner_up_time_saved_percent": 18.94,
+        "boom_fastest_rounds": 35,
+        "series": [
+          {
+            "level": "MAP03",
+            "boom_mode": "timedemo",
+            "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+            "boom_checksum": "3077442607361159578",
+            "boom_moving": 329,
+            "boom_hp": 108,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              34026958,
+              24199625,
+              24594791,
+              24841125,
+              23886667,
+              24387583,
+              23829500,
+              24578750,
+              25271000,
+              24040375,
+              24105125,
+              24808916
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                47742375,
+                37348250,
+                39716583,
+                37481834,
+                36924792,
+                37326584,
+                37124959,
+                37444500,
+                38166125,
+                37601416,
+                37250000,
+                37975250
+              ],
+              "doomgeneric": [
+                68806250,
+                69149417,
+                68414500,
+                68120875,
+                70579167,
+                68392583,
+                67611834,
+                68656875,
+                68524833,
+                68302250,
+                68193375,
+                68922250
+              ],
+              "Chocolate Doom": [
+                46421042,
+                48636458,
+                47602041,
+                46614625,
+                46583334,
+                45955375,
+                47534291,
+                45759333,
+                47847750,
+                47201750,
+                46693083,
+                45871750
+              ],
+              "Woof": [
+                158616959,
+                160660625,
+                159112334,
+                4775736583,
+                161920291,
+                164449291,
+                157668416,
+                167883542,
+                157819458,
+                162523583,
+                161670417,
+                164363917
+              ]
+            },
+            "median_ms": {
+              "BOOM": 37.463,
+              "doomgeneric": 68.47,
+              "Chocolate Doom": 46.654,
+              "Woof": 161.795
+            },
+            "commands_per_second": {
+              "BOOM": 9342.5,
+              "doomgeneric": 5111.8,
+              "Chocolate Doom": 7502.1,
+              "Woof": 2163.2
+            }
+          },
+          {
+            "level": "MAP03",
+            "boom_mode": "timedemo",
+            "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+            "boom_checksum": "3077442607361159578",
+            "boom_moving": 329,
+            "boom_hp": 108,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              24541500,
+              24072541,
+              24587666,
+              24303125,
+              23987458,
+              25159375,
+              24659666,
+              24479875,
+              25293625,
+              24165625,
+              23944416,
+              24473916
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                38074875,
+                37154875,
+                37817958,
+                37652000,
+                37548250,
+                38627500,
+                37466584,
+                39399167,
+                38357917,
+                39247542,
+                37656458,
+                37936542
+              ],
+              "doomgeneric": [
+                68253041,
+                68962333,
+                69053583,
+                69679875,
+                68584625,
+                69442958,
+                69269125,
+                68700667,
+                68996458,
+                70502459,
+                68990208,
+                69635708
+              ],
+              "Chocolate Doom": [
+                46726000,
+                48555459,
+                47852958,
+                48442833,
+                46212333,
+                48854500,
+                47601292,
+                45809083,
+                46225750,
+                46918166,
+                46562875,
+                47197291
+              ],
+              "Woof": [
+                160779125,
+                162046083,
+                161192833,
+                158632292,
+                159927250,
+                162359709,
+                166073625,
+                163084792,
+                167274458,
+                4784724042,
+                162456833,
+                160762041
+              ]
+            },
+            "median_ms": {
+              "BOOM": 37.877,
+              "doomgeneric": 69.025,
+              "Chocolate Doom": 47.058,
+              "Woof": 162.203
+            },
+            "commands_per_second": {
+              "BOOM": 9240.4,
+              "doomgeneric": 5070.6,
+              "Chocolate Doom": 7437.7,
+              "Woof": 2157.8
+            }
+          },
+          {
+            "level": "MAP03",
+            "boom_mode": "timedemo",
+            "wad_sha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+            "commands": 350,
+            "warmups": 1,
+            "runs": 12,
+            "metric": "process wall clock, including startup and shutdown; no screen wipe",
+            "clip_sha256": "63c7e1e9dcfc8c2b7ca8683f9502502029ece87adf75f56b92290e687e5de134",
+            "boom_checksum": "3077442607361159578",
+            "boom_moving": 329,
+            "boom_hp": 108,
+            "binary_sha256": {
+              "BOOM": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+              "doomgeneric": "7dc801aed2663184c6af5d34a89fdf8f17ca8c6fd25f8af9f1d3a6511d946473",
+              "Chocolate Doom": "13ec1e39d0b5ed73433e373d5f4c46d3e6dd1d3a4d82f54e43e1e35a81c5db47",
+              "Woof": "29750f9d313e72c7559f5f696f7a17d66b2478052d450c5245b814513f30b410"
+            },
+            "boom_loop_ns": [
+              25738250,
+              23893416,
+              24419666,
+              24048166,
+              27448167,
+              24287125,
+              23767791,
+              24535750,
+              24693125,
+              24835208,
+              24036791,
+              24486875
+            ],
+            "woof_reports": [
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108",
+              "BOOM_WOOF 350 350 320 200 1 108"
+            ],
+            "wall_ns": {
+              "BOOM": [
+                39374041,
+                37176500,
+                38811458,
+                37975166,
+                41411916,
+                37921792,
+                39237958,
+                38393166,
+                37972750,
+                38169958,
+                37993958,
+                37775292
+              ],
+              "doomgeneric": [
+                68922750,
+                71200916,
+                68727333,
+                69220917,
+                68723834,
+                69067958,
+                69360042,
+                69477958,
+                69128458,
+                70635834,
+                68971834,
+                70045875
+              ],
+              "Chocolate Doom": [
+                46087041,
+                46618500,
+                46719416,
+                47733500,
+                47272542,
+                47619292,
+                47731250,
+                46672583,
+                46279708,
+                47195000,
+                48242292,
+                46405209
+              ],
+              "Woof": [
+                161757416,
+                161805625,
+                160971958,
+                161742833,
+                163543583,
+                160387667,
+                163047709,
+                161633209,
+                163211500,
+                162632500,
+                163183250,
+                161569791
+              ]
+            },
+            "median_ms": {
+              "BOOM": 38.082,
+              "doomgeneric": 69.175,
+              "Chocolate Doom": 46.957,
+              "Woof": 161.782
+            },
+            "commands_per_second": {
+              "BOOM": 9190.7,
+              "doomgeneric": 5059.7,
+              "Chocolate Doom": 7453.6,
+              "Woof": 2163.4
+            }
+          }
+        ]
+      }
+    }
+  },
+  "paired_vs_baseline": {
+    "E1M1": {
+      "state": "frames=420 checksum=12295143486356786818 kills=1 hp=52 ammo=39",
+      "before_ns": [
+        106469042,
+        105916000,
+        106564209,
+        107099083,
+        105861334,
+        107239583,
+        106775541,
+        107243708,
+        106434667,
+        105885792,
+        106201125,
+        107780958
+      ],
+      "after_ns": [
+        34938208,
+        37861583,
+        36619958,
+        35872875,
+        36104208,
+        35373083,
+        35659667,
+        35842084,
+        36088542,
+        36049542,
+        36834625,
+        36297500
+      ],
+      "faster_pairs": 12,
+      "median_ms": [
+        106.517,
+        36.069
+      ],
+      "time_reduction_pct": 66.14
+    },
+    "E1M6": {
+      "state": "frames=350 checksum=902498474918615363 moving=321 simulated=350 kills=1 hp=64 secrets=0",
+      "before_ns": [
+        143923917,
+        142869542,
+        143423125,
+        143325625,
+        143373708,
+        144041250,
+        143754125,
+        144205667,
+        146737417,
+        143586917,
+        144367792,
+        143520958
+      ],
+      "after_ns": [
+        47807917,
+        47397250,
+        47155250,
+        48555042,
+        60538958,
+        51092125,
+        47125292,
+        48120167,
+        50164459,
+        47640000,
+        47794208,
+        46769208
+      ],
+      "faster_pairs": 12,
+      "median_ms": [
+        143.671,
+        47.801
+      ],
+      "time_reduction_pct": 66.73
+    },
+    "sha256": {
+      "before": "b11311d2616de95c95cc3609e582a964ad8c17e7e30b5453f858892d622e9a3a",
+      "after": "1ab32e3be60d477d61bccbd59ece57d0e8696a224a37d7870d1f5d63d119ec1d",
+      "wad": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d",
+      "clip": "c1711fcbef44dcb34679c16de3b30e93334425676baa765b95f0b83b7b0c4047"
+    },
+    "commands": 350,
+    "warmups": 1,
+    "pairs": 12,
+    "metric": "process wall time including startup",
+    "before_commit": "6389b04bc3ba6bc3240d5b240ba64cc7c2fd5a59",
+    "after_tree": "f3dfd08b3f6f75374a9bb6fe1f2c81cdae8f5fe2"
+  }
+}

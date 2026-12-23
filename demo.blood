@@ -16,10 +16,14 @@ pub fn timedemo(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],trace:bool) ->
     while read_cmd(b,i) is .Some(c) {
         let ox=w.x
         let oy=w.y
-        if c.buttons&4!=0 { choose(mut p,1+((c.buttons.to_u64()>>3)&7)) }
-        step(mut w,mut p,a,c.forward,c.strafe,c.turn*256,c.buttons&1!=0,c.buttons&2!=0)
+        let keys:u8=if c.buttons&128!=0 { 0 } else { c.buttons }
+        if keys&4!=0 { select_slot(mut p,1+((keys.to_u64()>>3)&7)) }
+        step(mut w,mut p,a,c.forward,c.strafe,c.turn*256,keys&1!=0,keys&2!=0)
         if ox!=w.x || oy!=w.y { moving+=1 }
         if trace {
+            let v=p.pose
+            let down:u64=if v.down { 1 } else { 0 }
+            std.sys.Stdio.write_out("WEAP ${(i-13)/4} ${p.weapon} ${v.pending} ${v.state} ${v.left} ${v.sx} ${v.sy} ${v.flash} ${v.glow} ${v.light} ${v.refire} $down ${p.bullets} ${p.shells} ${p.cells} ${p.rockets}\n")?
             let body=p.body
             let x=(w.x*65536.0).round().to_i64()
             let y=(w.y*65536.0).round().to_i64()

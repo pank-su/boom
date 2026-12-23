@@ -93,23 +93,25 @@ test "solid line blocks movement, a ledge is climbable up to 24, not 25" {
     assert !passable(4,0.0,25.0,128.0)
     assert !passable(4,0.0,12.0,67.0)
 }
-test "a pistol hit consumes ammo, a shot on cooldown does not" {
-    let p = player(0.0)
-    assert fire(mut p)
-    assert p.bullets==49 && !fire(mut p) && p.bullets==49
+test "a pistol hit consumes one bullet and cannot overdraw" {
+    let p=player(0.0)
+    assert pay_shot(mut p) && p.bullets==49
+    p.bullets=0
+    assert !pay_shot(mut p) && p.bullets==0
 }
-test "arsenal unlocks only picked weapons, never pays ammo twice" {
+test "arsenal queues only picked weapons and pays ammo at the action" {
     let p=player(0.0)
     choose(mut p,7)
-    assert p.weapon==2
-    assert pickup(mut p,2006) && p.weapon==7 && p.cells==40
-    assert fire(mut p) && p.cells==0
-    assert !fire(mut p) && p.cells==0
-    assert pickup(mut p,82) && p.weapon==9 && p.shells==8
-    p.cooldown=0
-    assert fire(mut p) && p.shells==6
-    p.cooldown=0
-    assert pickup(mut p,2005) && p.weapon==8 && fire(mut p) && p.bullets==50
+    assert p.weapon==2 && p.pose.pending==0
+    assert pickup(mut p,2006) && p.pose.pending==7 && p.cells==40
+    p.weapon=7
+    assert pay_shot(mut p) && p.cells==0 && !pay_shot(mut p)
+    assert pickup(mut p,82) && p.pose.pending==9 && p.shells==8
+    p.weapon=9
+    assert pay_shot(mut p) && p.shells==6
+    assert pickup(mut p,2005) && p.pose.pending==8
+    p.weapon=8
+    assert pay_shot(mut p) && p.bullets==50
 }
 test "backpack doubles capacity once and full ammo stays on floor" {
     let p=player(0.0)

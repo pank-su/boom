@@ -41,6 +41,7 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
     if art.rgb.len()!=8192 { std.sys.Stdio.write_out("Missing palette or COLORMAP\n")?; return 2 }
     std.sys.Stdio.write_out("lines=${world.lines.len()} sectors=${world.rooms.len()} start=${world.x.to_i64()},${world.y.to_i64()}\n")?
     let p=player(world.rooms[sector_at(world,world.x,world.y)].low)
+    p.skill=skill; p.commercial=find(d,tag("MAP01"))<d.len()
     p.body=body_at(p.z,world.yaw)
     p.index=world.initial_rng
     init_lights(mut world,mut p.index)
@@ -80,7 +81,9 @@ pub fn main() -> u8 needs { std.sys.Env,std.sys.Stdio,std.sys.Fs } fails { std.s
                 if art.rgb.len()!=8192 { break 2u8 }
                 let spawn_z=world.rooms[sector_at(world,world.x,world.y)].low
                 if status==9 { p=player(spawn_z) }
-                else { p.invul=0; p.suit=0; p.visor=0; p.blur=0; p.berserk=false; p.done=false; p.secret=false; p.z=spawn_z; p.keys=0; p.cooldown=0 }
+                else { p.invul=0; p.suit=0; p.visor=0; p.blur=0; p.berserk=false; p.done=false; p.secret=false; p.z=spawn_z; p.keys=0 }
+                p.skill=skill; p.commercial=find(d,tag("MAP01"))<d.len()
+                p.pose=bring_up(p.weapon); p.use_down=true
                 p.body=body_at(spawn_z,world.yaw)
                 p.tic=0; p.kills=0; p.index=world.initial_rng
                 init_lights(mut world,mut p.index)
@@ -200,7 +203,7 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
                 if k==9 && down && !held[k] { overlay=!overlay }
                 if overlay && k==45 && down { zoom=std.num.max(0.02,zoom/1.25) }
                 if overlay && k==61 && down { zoom=std.num.min(1.5,zoom*1.25) }
-                if down && !held[k] && k>=49 && k<=57 { choose(mut p,k-48) }
+                if down && !held[k] && k>=49 && k<=57 { select_slot(mut p,k-48) }
                 held[k]=down
             }
             if event==0x401 || event==0x402 { held[0xa3]=event==0x401 }
@@ -215,7 +218,6 @@ pub fn window_loop(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],sm
             let turn=axis(held[0xac],held[0xae]).to_i64()*(if held[0xb6] { 1280 } else { 640 })+(mouse*65536.0/std.f64.TAU).round().to_i64()
             mouse=0.0
             step(mut w,mut p,a,forward,strafe,turn,held[0xa3] || smoke,held[0xa2])
-            held[0xa2]=false
             if stream!=0 {
                 let pcm=sound_frame(mut music,b,d,p.sound)
                 if Sdl.audio(stream,pcm,630)==0 { return 8 }

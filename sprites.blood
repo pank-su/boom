@@ -113,17 +113,13 @@ pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
         blit(mut f,img,a.rgb,sx,sy,sw,sh,d,0)
     }
     let selected=weapon(p.weapon)
-    let gun=if p.weapon==2 && p.cooldown>=4 && p.cooldown<11 {
-        if p.cooldown>=7 { tag("PISGC0") } else { tag("PISGD0") }
-    } else if p.cooldown>selected.cooldown*2/3 { selected.recoil } else { selected.idle }
     if p.hp>0 {
-        let g=a.images[picture(a,gun)]
-        let gx=(p.bob.cos()*4.0).to_i64()
-        let gy=(p.bob.sin().abs()*4.0).to_i64()-8
+        let g=a.images[picture(a,gun_image(p.weapon,p.pose.state))]
+        let gx=p.pose.sx>>16
+        let gy=(p.pose.sy>>16)-40
         blit(mut f,g,a.rgb,gx-g.left,gy-g.top,g.w.to_i64(),g.h.to_i64(),0.0,0)
-        if selected.flash!=0 && p.cooldown>selected.cooldown-3 && p.cooldown>0 {
-            let name=selected.flash
-            let s=a.images[picture(a,name)]
+        if p.pose.flash!=0 {
+            let s=a.images[picture(a,flash_image(p.pose.flash))]
             blit(mut f,s,a.rgb,gx-s.left,gy-s.top,s.w.to_i64(),s.h.to_i64(),-0.5,0)
         }
     }
@@ -146,7 +142,7 @@ pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
     let tier=std.num.clamp((100-p.hp)/20,0i64,4i64).to_u64()
     let face=if p.hp==0 { tag("STFDEAD0") } else if p.invul>0 { tag("STFGOD0") }
         else if p.pain>0 { tag("STFOUCH0")+(tier<<56) }
-        else if p.cooldown>0 { tag("STFKILL0")+(tier<<56) } else { tag("STFST00")+(tier<<40) }
+        else if p.pose.down { tag("STFKILL0")+(tier<<56) } else { tag("STFST00")+(tier<<40) }
     hud(mut f,a,face,148,170)
     for i:u64 in 0..3 {
         if p.keys&(1u64<<i)!=0 { hud(mut f,a,tag("STKEYS0")+(i<<48),239,171+i.to_i64()*10) }

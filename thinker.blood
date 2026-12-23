@@ -121,7 +121,7 @@ priv fn fire_at_player(mut w:Level,mut t:Thing,mut p:Player) {
     } else if k!=3002 && k!=58 {
         let missile=if k==16 { 5u64 } else { k }
         let vz=(p.z-t.z)*speed_of(missile)/std.num.max(1.0,dist)
-        launch(mut w,missile,t.x,t.y,t.z+32.0,aim,vz,true)
+        spawn_projectile(mut w,mut p,missile,t.x,t.y,t.z+32.0,aim,vz,true)
     }
 }
 pub fn windup_time(k:u64) -> i64 {

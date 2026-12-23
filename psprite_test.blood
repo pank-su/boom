@@ -1,0 +1,108 @@
+namespace doomport
+
+priv fn gun_room() -> Level {
+    let w=empty_level()
+    w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:192,group:0,special:0,target:128.0 })
+    w.tracks.push(motion(.Idle,0.0,0.0,0.0,0))
+    w.leaves.push(0); w.links.push([]); w.heard.push(false)
+    w
+}
+
+test "psprite pistol waits for raise and four attack tics, even after release" {
+    let p=player(0.0)
+    let w=gun_room()
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    for i in 0..14u64 { step(mut w,mut p,a,0,0,0,true,false) }
+    assert p.bullets==50 && !w.heard[0]
+    step(mut w,mut p,a,0,0,0,true,false)
+    assert p.bullets==50 && w.heard[0]
+    for i in 0..3u64 { step(mut w,mut p,a,0,0,0,false,false) }
+    assert p.bullets==50
+    step(mut w,mut p,a,0,0,0,false,false)
+    assert p.bullets==49
+}
+
+test "psprite plasma takes a flash roll, lastlook and missile tic roll before refire" {
+    let p=player(0.0)
+    let w=gun_room()
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    p.weapon=6; p.owned=70; p.cells=20; p.pose=bring_up(6)
+    for i in 0..15u64 { step(mut w,mut p,a,0,0,0,false,false) }
+    p.index=144
+    step(mut w,mut p,a,0,0,0,true,false)
+    assert p.index==147 && p.pose.flash==79 && p.cells==19
+    assert w.shots[0].x>37.0 && w.shots[0].x<38.0
+    for i in 0..3u64 { step(mut w,mut p,a,0,0,0,true,false) }
+    assert p.index==150 && p.pose.flash==80 && p.cells==18
+}
+
+test "psprite light thinker rolls before a later missile explosion" {
+    let p=player(0.0)
+    let w=gun_room()
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    w.lamps.push(Lamp { sector:0,kind:.Flash,low:128,high:192,wait:1,rising:false })
+    w.lines.push(Edge { ax:26.0,ay: -40.0,dx:0.0,dy:80.0,front:0,back:NONE,len:80.0,flags:1,action:0,group:0 })
+    let grid=make_grid(w.lines)
+    w.grid=move grid
+    launch(mut w,6,0.0,0.0,32.0,0.0,0.0,false)
+    step(mut w,mut p,a,0,0,0,false,false)
+    assert w.lamps[0].wait==1 && w.shots[0].burst==19 && p.index==2
+}
+
+test "psprite save resumes mid-shot; reject alien flash and a missing pending weapon" {
+    let p=player(0.0)
+    let w=gun_room()
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    for i in 0..19u64 { step(mut w,mut p,a,0,0,0,true,false) }
+    assert p.pose.flash==17 && p.pose.glow==6 && p.bullets==49
+    let shooting=save_text(w,p,44)
+    p.pose.flash=30; p.pose.glow=3
+    let wrong=save_text(w,p,44)
+    p.pose.state=11; p.pose.left=1; p.pose.flash=0; p.pose.glow=0; p.pose.light=0
+    let broken=save_text(w,p,44)
+    assert restore(mut w,mut p,a,44,shooting)
+    assert !restore(mut w,mut p,a,44,wrong)
+    assert !restore(mut w,mut p,a,44,broken)
+    assert save_text(w,p,44)==shooting
+    for i in 0..14u64 { step(mut w,mut p,a,0,0,0,true,false) }
+    assert p.bullets==48 && p.pose.refire==1
+    let next=save_text(w,p,44)
+    assert restore(mut w,mut p,a,44,shooting)
+    for i in 0..14u64 { step(mut w,mut p,a,0,0,0,true,false) }
+    assert save_text(w,p,44)==next
+}
+
+test "psprite selection pairs, ammo thresholds and skill bonuses" {
+    let p=player(0.0)
+    p.owned=1022; p.commercial=true
+    select_slot(mut p,3); assert p.pose.pending==9
+    p.weapon=9; select_slot(mut p,3); assert p.pose.pending==3
+    select_slot(mut p,1); assert p.pose.pending==8
+    p.weapon=8; p.berserk=true; select_slot(mut p,1); assert p.pose.pending==1
+    p.weapon=2; p.bullets=0; p.shells=2
+    assert !check_ammo(mut p) && p.pose.pending==3
+    p.shells=3
+    assert !check_ammo(mut p) && p.pose.pending==9
+    for difficulty in [0u64,1,2,3,4] {
+        let q=player(0.0)
+        q.skill=difficulty
+        assert pickup(mut q,2001)
+        assert q.shells==(if difficulty==0 || difficulty==4 { 16i64 } else { 8i64 })
+    }
+}
+
+test "psprite pickup queues shotgun until bottom and prevents premature shot" {
+    let p=player(0.0)
+    let w=gun_room()
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    for i in 0..16u64 { step(mut w,mut p,a,0,0,0,false,false) }
+    assert pickup(mut p,2001) && p.weapon==2
+    for i in 0..15u64 { step(mut w,mut p,a,0,0,0,true,false) }
+    assert p.weapon==2 && p.bullets==50 && p.shells==8
+    step(mut w,mut p,a,0,0,0,true,false)
+    assert p.weapon==3
+    for i in 0..17u64 { step(mut w,mut p,a,0,0,0,true,false) }
+    assert p.shells==8
+    step(mut w,mut p,a,0,0,0,true,false)
+    assert p.shells==7
+}

@@ -6,11 +6,11 @@ pub struct Player {
     body:Body,
     blue:bool,invul:u64,suit:u64,berserk:bool,blur:u64,visor:u64,
     z:f64, hp:i64, armor:i64, bullets:i64, shells:i64, rockets:i64, cells:i64, pack:bool, weapon:u64, owned:u64,
-    cooldown:i64, pain:i64, bonus:i64, kills:i64, index:u64, tic:u64, sound:u64,
+    pose:Pose,skill:u64,commercial:bool,use_down:bool,pain:i64, bonus:i64, kills:i64, index:u64, tic:u64, sound:u64,
     keys:u64, done:bool, secret:bool, bob:f64
 }
 pub fn player(z:f64) -> Player {
-    Player { body:body_at(z,0.0),blue:false,invul:0,suit:0,berserk:false,blur:0,visor:0,z,hp:100,armor:0,bullets:50,shells:0,rockets:0,cells:0,pack:false,weapon:2,owned:6,cooldown:0,pain:0,bonus:0,kills:0,index:0,tic:0,sound:0,keys:0,done:false,secret:false,bob:0.0 }
+    Player { body:body_at(z,0.0),blue:false,invul:0,suit:0,berserk:false,blur:0,visor:0,z,hp:100,armor:0,bullets:50,shells:0,rockets:0,cells:0,pack:false,weapon:2,owned:6,pose:bring_up(2),skill:2,commercial:false,use_down:true,pain:0,bonus:0,kills:0,index:0,tic:0,sound:0,keys:0,done:false,secret:false,bob:0.0 }
 }
 pub fn passable(flags:u64,from_z:f64,low:f64,high:f64) -> bool {
     flags&1==0 && low-from_z<=24.0 && high-std.num.max(from_z,low)>=56.0
@@ -78,8 +78,6 @@ pub fn damage(mut p:Player,amount:i64) {
     p.sound=tag("DSPLPAIN")
 }
 pub fn attack(mut w:Level,mut p:Player,a:Art) {
-    if !fire(mut p) { return }
-    noise(mut w)
     let rounds=weapon(p.weapon).pellets
     if rounds==0 {
         let id=aim(w,p.z+32.0,w.yaw,2048.0)
@@ -93,7 +91,9 @@ pub fn attack(mut w:Level,mut p:Player,a:Art) {
         let x=w.x
         let y=w.y
         let angle=w.yaw
-        launch(mut w,p.weapon,x,y,p.z+32.0,angle,vz,false)
+        let projectile=p.weapon
+        let z=p.z+32.0
+        spawn_projectile(mut w,mut p,projectile,x,y,z,angle,vz,false)
         return
     }
     for pellet in 0..rounds {
@@ -160,18 +160,20 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:i64,strafe:i64,turn:i64,shoot
     touch_floor(mut w,mut p)
     p.tic+=1
     if p.done || p.hp<=0 { return }
+    move_player(mut w,mut p,forward,strafe,turn)
+    if use_key && !p.use_down { interact(mut w,mut p) }
+    p.use_down=use_key
+    move_overlay(mut w,mut p,a,shoot)
     if p.invul>0 { p.invul-=1 }
     if p.suit>0 { p.suit-=1 }
     if p.blur>0 { p.blur-=1 }
     if p.visor>0 { p.visor-=1 }
-    if p.cooldown>0 { p.cooldown-=1 }
     if p.pain>0 { p.pain-=1 }
     if p.bonus>0 { p.bonus-=1 }
     tick_motion(mut w)
-    move_player(mut w,mut p,forward,strafe,turn)
-    if use_key { interact(mut w,mut p) }
-    missiles(mut w,mut p,a)
-    if shoot { attack(mut w,mut p,a) }
+    move_body(mut w,mut p,forward,strafe)
     think(mut w,mut p,a)
     tick_lights(mut w,mut p.index)
+    // Runtime projectiles follow the map and lighting thinkers in the list.
+    missiles(mut w,mut p,a)
 }

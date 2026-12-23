@@ -19,7 +19,7 @@ pub fn save_id(b:[u8],map:u64) -> u64 {
 }
 pub fn save_text(w:Level,p:Player,id:u64) -> str {
     if w.slots.len()!=w.things.len() { return "" }
-    let s=Snapshot { version:6,heard:[],origin:id,skill:w.skill,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],phases:[],found:[],tracks:[],actions:[] }
+    let s=Snapshot { version:7,heard:[],origin:id,skill:w.skill,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],phases:[],found:[],tracks:[],actions:[] }
     for alarm in w.heard { s.heard.push(alarm) }
     for seen in w.found { s.found.push(seen) }
     for light in w.lamps { s.phases.push(LampPhase { wait:light.wait,rising:light.rising }) }
@@ -34,7 +34,7 @@ priv fn safe_point(x:f64,y:f64,z:f64) -> bool {
     x.abs()<1000000.0 && y.abs()<1000000.0 && z.abs()<1000000.0
 }
 priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
-    if s.origin!=id || s.version!=6 || s.skill!=w.skill || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
+    if s.origin!=id || s.version!=7 || s.skill!=w.skill || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
     if s.heard.len()!=w.heard.len() || s.phases.len()!=w.lamps.len() || s.found.len()>w.rooms.len() { return false }
     let seen=Vec.filled<bool>(w.rooms.len(),false)
     for room in s.found {
@@ -51,6 +51,7 @@ priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
     if s.floors.len()!=n || s.ceilings.len()!=n || s.lights.len()!=n || s.tracks.len()!=n { return false }
     if s.things.len()!=w.things.len() || s.shots.len()>512 || s.actions.len()!=w.lines.len() { return false }
     let p=s.hero
+    if p.skill!=w.skill || !pose_valid(p) || p.owned&6!=6 || p.owned>1022 || p.owned&1!=0 { return false }
     let body=p.body
     if body.angle<0 || body.angle>=65536 || body.mx< -32768*UNIT || body.mx>32767*UNIT || body.my< -32768*UNIT || body.my>32767*UNIT { return false }
     if body.z!= (p.z*65536.0).to_i64() || body.mz< -1000000*UNIT || body.mz>1000000*UNIT || body.ground< -1000000*UNIT || body.ground>1000000*UNIT { return false }
@@ -66,7 +67,8 @@ priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
         if t.pic>=a.images.len() || !safe_point(t.x,t.y,t.z) || t.hp>10000 || t.hp< -1000000 || t.delay<0 || t.delay>100000 { return false }
     }
     for shot in s.shots {
-        if shot.age>256 || shot.burst>8 || !safe_point(shot.x,shot.y,shot.z) || shot.vz.abs()>100000.0 || shot.angle.abs()>10000000.0 { return false }
+        let duration:u64=match shot.kind { 6=>20,68=>25,7=>48,2035=>8,_=>18 }
+        if shot.phase>3 || shot.lastlook>3 || shot.age>256 || shot.burst>duration || !safe_point(shot.x,shot.y,shot.z) || shot.vz.abs()>100000.0 || shot.angle.abs()>10000000.0 { return false }
     }
     for i in 0..n {
         let t=s.tracks[i]
@@ -77,7 +79,7 @@ priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
 pub fn restore(mut w:Level,mut p:Player,a:Art,id:u64,text:str) -> bool {
     let decoded=(try std.json.decode<Snapshot>(text)).ok()
     let .Some(s)=decoded else { return false }
-    if !allowed(w,s,a,id) { return false }
+    if !allowed(w,s,a,id) || s.hero.commercial!=p.commercial { return false }
     p=s.hero
     w.x=s.x; w.y=s.y; w.yaw=s.yaw
     for i in 0..w.heard.len() { w.heard[i]=s.heard[i] }

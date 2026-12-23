@@ -11,8 +11,9 @@ test "rocket at player: one impact roll and one blast only, no repeat while expl
     let direct=20*(1+random(mut seed)%8)
     launch(mut w,5,-20.0,0.0,32.0,0.0,0.0,true)
     missiles(mut w,mut p,a)
-    assert p.hp==200-direct-128 && p.index==seed && w.shots[0].burst==8
-    for i:u64 in 0..8 { missiles(mut w,mut p,a) }
+    let duration=18u64-(random(mut seed).to_u64()&3)
+    assert p.hp==200-direct-128 && p.index==seed && w.shots[0].burst==duration
+    for i:u64 in 0..duration { missiles(mut w,mut p,a) }
     assert p.hp==200-direct-128 && p.index==seed && w.shots.len()==0
 }
 
@@ -26,5 +27,6 @@ test "enemy plasma direct hit does not get splash" {
     let direct=5*(1+random(mut seed)%8)
     launch(mut w,68,-25.0,0.0,32.0,0.0,0.0,true)
     missiles(mut w,mut p,a)
+    let _=random(mut seed) // P_ExplodeMissile shortens its first frame
     assert p.hp==100-direct && p.index==seed
 }

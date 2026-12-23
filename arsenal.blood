@@ -4,28 +4,25 @@ namespace doomport
 @derive(Eq,Copy)
 pub enum Ammo { Free, Bullet, Shell, Rocket, Cell }
 @derive(Copy)
-pub struct Gun { ammo:Ammo, cost:i64, cooldown:i64, pellets:u64, sound:u64, idle:u64, recoil:u64, flash:u64 }
-priv fn gun(ammo:Ammo,cost:i64,cooldown:i64,pellets:u64,sound:str,idle:str,recoil:str,flash:str) -> Gun {
-    Gun { ammo,cost,cooldown,pellets,sound:tag(sound),idle:tag(idle),recoil:tag(recoil),flash:tag(flash) }
+pub struct Gun { ammo:Ammo, cost:i64, pellets:u64, sound:u64 }
+priv fn gun(ammo:Ammo,cost:i64,pellets:u64,sound:str) -> Gun {
+    Gun { ammo,cost,pellets,sound:tag(sound) }
 }
 pub fn weapon(id:u64) -> Gun {
     match id {
-        1 => gun(.Free,0,20,1,"DSPUNCH","PUNGA0","PUNGC0",""),
-        3 => gun(.Shell,1,30,7,"DSSHOTGN","SHTGA0","SHTGB0","SHTFA0"),
-        4 => gun(.Bullet,1,4,1,"DSPISTOL","CHGGA0","CHGGB0","CHGFA0"),
-        5 => gun(.Rocket,1,20,0,"DSRLAUNC","MISGA0","MISGB0","MISFA0"),
-        6 => gun(.Cell,1,3,0,"DSPLASMA","PLSGA0","PLSGB0","PLSFA0"),
-        7 => gun(.Cell,40,40,0,"DSBFG","BFGGA0","BFGGB0","BFGFA0"),
-        8 => gun(.Free,0,4,1,"DSSAWFUL","SAWGA0","SAWGC0",""),
-        9 => gun(.Shell,2,57,20,"DSDSHTGN","SHT2A0","SHT2B0","SHT2I0"),
-        _ => gun(.Bullet,1,14,1,"DSPISTOL","PISGA0","PISGB0","PISFA0"),
+        1=>gun(.Free,0,1,"DSPUNCH"),3=>gun(.Shell,1,7,"DSSHOTGN"),4=>gun(.Bullet,1,1,"DSPISTOL"),
+        5=>gun(.Rocket,1,0,"DSRLAUNC"),6=>gun(.Cell,1,0,"DSPLASMA"),7=>gun(.Cell,40,0,"DSRLAUNC"),
+        8=>gun(.Free,0,1,"DSSAWFUL"),9=>gun(.Shell,2,20,"DSDSHTGN"),_=>gun(.Bullet,1,1,"DSPISTOL"),
     }
 }
+pub fn owns(p:Player,id:u64) -> bool { id>=1 && id<=9 && p.owned&(1u64<<id)!=0 }
 pub fn choose(mut p:Player,id:u64) {
-    if id>=1 && id<=9 && p.owned&(1u64<<id)!=0 && p.weapon!=id {
-        p.weapon=id
-        p.cooldown=0
-    }
+    if owns(p,id) && p.weapon!=id { p.pose.pending=id }
+}
+pub fn select_slot(mut p:Player,id:u64) {
+    if id==1 && owns(p,8) && !(p.weapon==8 && p.berserk) { choose(mut p,8) }
+    else if id==3 && p.commercial && owns(p,9) && p.weapon!=9 { choose(mut p,9) }
+    else { choose(mut p,id) }
 }
 pub fn ammo_left(p:Player,ammo:Ammo) -> i64 {
     match ammo { .Free=>0, .Bullet=>p.bullets, .Shell=>p.shells, .Rocket=>p.rockets, .Cell=>p.cells }
@@ -42,7 +39,16 @@ priv fn give(mut p:Player,ammo:Ammo,clips:i64) -> bool {
     let cap=if p.pack { 2*max_count } else { max_count }
     let old=ammo_left(p,ammo)
     if old>=cap { return false }
-    set_ammo(mut p,ammo,std.num.min(old+amount*clips,cap))
+    let scale:i64=if p.skill==0 || p.skill==4 { 2 } else { 1 }
+    set_ammo(mut p,ammo,std.num.min(old+amount*clips*scale,cap))
+    if old==0 {
+        if ammo==Ammo.Bullet && p.weapon==1 {
+            let id:u64=if owns(p,4) { 4 } else { 2 }
+            choose(mut p,id)
+        } else if ammo==Ammo.Shell && p.weapon<=2 { choose(mut p,3) }
+        else if ammo==Ammo.Cell && p.weapon<=2 { choose(mut p,6) }
+        else if ammo==Ammo.Rocket && p.weapon==1 { choose(mut p,5) }
+    }
     true
 }
 pub fn supply(mut p:Player,kind:u64) -> bool {
@@ -65,19 +71,22 @@ pub fn supply(mut p:Player,kind:u64) -> bool {
         2047=>give(mut p,.Cell,1),17=>give(mut p,.Cell,5),_=>false,
     }
 }
-pub fn fire(mut p:Player) -> bool {
-    if p.cooldown>0 || p.hp<=0 { return false }
+// Vanilla fallback uses strict >2 and >40 even though firing uses >=.
+pub fn check_ammo(mut p:Player) -> bool {
+    let g=weapon(p.weapon)
+    if ammo_left(p,g.ammo)>=g.cost { return true }
+    for id in [6u64,9,4,3,2,8,5,7,1] {
+        if !owns(p,id) || (id==9 && (!p.commercial || p.shells<=2)) || (id==7 && p.cells<=40) { continue }
+        let alt=weapon(id)
+        if ammo_left(p,alt.ammo)>=alt.cost { p.pose.pending=id; break }
+    }
+    false
+}
+pub fn pay_shot(mut p:Player) -> bool {
     let g=weapon(p.weapon)
     let n=ammo_left(p,g.ammo)
-    if n<g.cost {
-        for id in [6u64,9,4,3,2,8,5,7,1] {
-            let alt=weapon(id)
-            if p.owned&(1u64<<id)!=0 && ammo_left(p,alt.ammo)>=alt.cost { choose(mut p,id); break }
-        }
-        return false
-    }
+    if n<g.cost || p.hp<=0 { return false }
     set_ammo(mut p,g.ammo,n-g.cost)
-    p.cooldown=g.cooldown
     p.sound=g.sound
     true
 }

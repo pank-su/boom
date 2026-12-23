@@ -17,9 +17,25 @@ pub fn remains(kind:u64) -> u64 {
     })
 }
 @derive(Copy,std.Json)
-pub struct Shot { x:f64,y:f64,z:f64,angle:f64,vz:f64,kind:u64,age:u64,burst:u64,hostile:bool }
+pub struct Shot { x:f64,y:f64,z:f64,angle:f64,vz:f64,kind:u64,age:u64,burst:u64,hostile:bool,phase:u64,lastlook:u64 }
 pub fn launch(mut w:Level,kind:u64,x:f64,y:f64,z:f64,angle:f64,vz:f64,hostile:bool) {
-    if w.shots.len()<512 { w.shots.push(Shot { x,y,z,angle,vz,kind,age:0,burst:0,hostile }) }
+    if w.shots.len()<512 { w.shots.push(Shot { x,y,z,angle,vz,kind,age:0,burst:0,hostile,phase:0,lastlook:0 }) }
+}
+// P_SpawnMobj draws lastlook before P_CheckMissileSpawn shortens the first state.
+pub fn spawn_projectile(mut w:Level,mut p:Player,kind:u64,x:f64,y:f64,z:f64,angle:f64,vz:f64,hostile:bool) {
+    let lastlook=random(mut p.index).to_u64()&3
+    let phase=random(mut p.index).to_u64()&3
+    let id=w.shots.len()
+    if id>=512 { return }
+    let bin=(angle*8192.0/std.f64.TAU).round().to_i64()&8191
+    let speed=speed_of(kind).to_i64()
+    let dx=((speed*sine_bin(bin+2048))>>1).to_f64()/65536.0
+    let dy=((speed*sine_bin(bin))>>1).to_f64()/65536.0
+    let dz=((vz*65536.0).to_i64()>>1).to_f64()/65536.0
+    // Keep a blocked spawn on the source side for the impact pass.
+    if clear_path(w,x,y,z,x+dx,y+dy,z+dz) { launch(mut w,kind,x+dx,y+dy,z+dz,angle,vz,hostile) }
+    else { launch(mut w,kind,x,y,z,angle,vz,hostile) }
+    w.shots[id].lastlook=lastlook; w.shots[id].phase=phase
 }
 // Keen and the brain take damage but have no generic chase or attack state.
 pub fn stationary_target(kind:u64) -> bool { kind==72 || kind==88 }
@@ -84,7 +100,32 @@ priv fn detonate(mut w:Level,mut p:Player,a:Art,s:Shot) {
     }
 }
 pub fn speed_of(kind:u64) -> f64 {
-    match kind { 5=>20.0,6=>25.0,7=>25.0,3001=>10.0,3005=>10.0,68=>25.0,_=>15.0 }
+    match kind { 5=>20.0,6=>25.0,7=>25.0,3001=>10.0,3005=>10.0,68=>25.0,66=>10.0,67=>20.0,_=>15.0 }
+}
+priv fn missile_radius(k:u64) -> f64 {
+    match k { 5=>11.0,66=>11.0,6=>13.0,7=>13.0,68=>13.0,_=>6.0 }
+}
+priv fn missile_blocked(w:Level,s:Shot,x:f64,y:f64,z:f64) -> bool {
+    if !clear_path(w,s.x,s.y,s.z,x,y,z) { return true }
+    let radius=missile_radius(s.kind)
+    let first=cell(w.grid,x-radius,y-radius)
+    let last=cell(w.grid,x+radius,y+radius)
+    let cols=w.grid.cols
+    for r in first/cols..=last/cols {
+        for c in first%cols..=last%cols {
+            for id in w.grid.cells[r*cols+c] {
+                let e=w.lines[id]
+                if !box_crosses(e,x,y,radius) { continue }
+                if e.back==NONE || e.flags&4==0 { return true }
+                let a=w.rooms[w.sides[e.front].sector]
+                let b=w.rooms[w.sides[e.back].sector]
+                if z<=std.num.max(a.low,b.low) || z+8.0>=std.num.min(a.high,b.high) { return true }
+            }
+        }
+    }
+    if w.rooms.len()==0 { return false }
+    let room=w.rooms[sector_at(w,x,y)]
+    z<=room.low || z+8.0>=room.high
 }
 pub fn missiles(mut w:Level,mut p:Player,a:Art) {
     let n=w.shots.len()
@@ -101,7 +142,7 @@ pub fn missiles(mut w:Level,mut p:Player,a:Art) {
             let x=s.x+speed*s.angle.cos()
             let y=s.y+speed*s.angle.sin()
             let z=s.z+s.vz
-            let hit=s.kind==2035 || s.age>200 || !clear_path(w,s.x,s.y,s.z,x,y,z)
+            let hit=s.kind==2035 || s.age>200 || missile_blocked(w,s,x,y,z)
             if !hit {
                 s.x=x; s.y=y; s.z=z
                 if s.hostile {
@@ -124,7 +165,12 @@ pub fn missiles(mut w:Level,mut p:Player,a:Art) {
                     }
                 }
             }
-            if hit { detonate(mut w,mut p,a,s); s.burst=8 }
+            if hit {
+                detonate(mut w,mut p,a,s)
+                let duration:u64=match s.kind { 6=>20,68=>25,7=>48,2035=>8,_=>18 }
+                let trim=if s.kind==2035 { 0u64 } else { random(mut p.index).to_u64()&3 }
+                s.burst=duration-trim
+            }
         }
         w.shots[write]=s
         write+=1
@@ -137,7 +183,13 @@ pub fn missiles(mut w:Level,mut p:Player,a:Art) {
 
 pub fn shot_name(s:Shot) -> u64 {
     if s.burst>0 {
+        if s.kind==6 { return tag("PLSEA0")+(((20-s.burst)/4)<<32) }
+        if s.kind==7 { return tag("BFE1A0")+(((48-s.burst)/8)<<32) }
+        if s.kind==68 { return tag("APBXA0")+(((25-s.burst)/5)<<32) }
+        if s.kind==5 { return tag("MISLB0")+(if s.burst>10 { 0u64 } else if s.burst>4 { 1u64<<32 } else { 2u64<<32 }) }
         return tag(match s.kind { 5=>"MISLB0",2035=>"BEXPB0",7=>"BFE1B0",6=>"PLSEC0",_=>"BAL1C0" })
     }
+    if s.kind==6 { return tag("PLSSA0")+((((s.age+s.phase)/6)&1)<<32) }
+    if s.kind==7 { return tag("BFS1A0")+((((s.age+s.phase)/4)&1)<<32) }
     tag(match s.kind { 5=>"MISLA5",6=>"PLSSA0",7=>"BFS1A0",3005=>"BAL2A0",68=>"APLSA0",3003=>"BAL7A1A5",69=>"BAL7A1A5",_=>"BAL1A0" })
 }

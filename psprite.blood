@@ -1,0 +1,162 @@
+// GPL-2.0-or-later. P_SetPsprite / P_MovePsprites. State numbers match info.h.
+namespace doomport
+
+@derive(Copy,std.Json)
+pub struct Pose {
+    state:u64,left:i64,sx:i64,sy:i64,pending:u64,refire:u64,down:bool,
+    flash:u64,glow:i64,light:u64
+}
+@derive(Copy,Eq)
+priv enum Action { Hold,Ready,Lower,Raise,Shot,Repeat,Check,Open,Load,Close,Flash,Charge }
+@derive(Copy)
+priv struct Stage { next:u64, ticks:i64, frame:u64, action:Action }
+priv fn stage(next:u64,ticks:i64,frame:u64,action:Action) -> Stage {
+    Stage { next,ticks,frame,action }
+}
+priv fn ready(id:u64) -> u64 {
+    match id { 1=>2,2=>10,3=>18,4=>49,5=>57,6=>74,7=>81,8=>67,_=>32 }
+}
+priv fn lower(id:u64) -> u64 { ready(id)+(if id==8 { 2u64 } else { 1 }) }
+priv fn attack_state(id:u64) -> u64 { lower(id)+2 }
+// Entering an action may immediately replace that state (including zero-time refire).
+priv fn overlay(n:u64) -> Stage {
+    match n {
+        5=>stage(6,4,1,.Hold),6=>stage(7,4,2,.Shot),7=>stage(8,5,3,.Hold),
+        8=>stage(9,4,2,.Hold),9=>stage(2,5,1,.Repeat),
+        13=>stage(14,4,0,.Hold),14=>stage(15,6,1,.Shot),15=>stage(16,4,2,.Hold),16=>stage(10,5,1,.Repeat),
+        21=>stage(22,3,0,.Hold),22=>stage(23,7,0,.Shot),23=>stage(24,5,1,.Hold),
+        24=>stage(25,5,2,.Hold),25=>stage(26,4,3,.Hold),26=>stage(27,5,2,.Hold),
+        27=>stage(28,5,1,.Hold),28=>stage(29,3,0,.Hold),29=>stage(18,7,0,.Repeat),
+        35=>stage(36,3,0,.Hold),36=>stage(37,7,0,.Shot),37=>stage(38,7,1,.Hold),
+        38=>stage(39,7,2,.Check),39=>stage(40,7,3,.Open),40=>stage(41,7,4,.Hold),
+        41=>stage(42,7,5,.Load),42=>stage(43,6,6,.Hold),43=>stage(44,6,7,.Close),44=>stage(32,5,0,.Repeat),
+        52=>stage(53,4,0,.Shot),53=>stage(54,4,1,.Shot),54=>stage(49,0,1,.Repeat),
+        60=>stage(61,8,1,.Flash),61=>stage(62,12,1,.Shot),62=>stage(57,0,1,.Repeat),
+        67=>stage(68,4,2,.Ready),68=>stage(67,4,3,.Ready),69=>stage(69,1,2,.Lower),70=>stage(70,1,2,.Raise),
+        71=>stage(72,4,0,.Shot),72=>stage(73,4,1,.Shot),73=>stage(67,0,1,.Repeat),
+        77=>stage(78,3,0,.Shot),78=>stage(74,20,1,.Repeat),
+        84=>stage(85,20,0,.Charge),85=>stage(86,10,1,.Flash),86=>stage(87,10,1,.Shot),87=>stage(81,20,1,.Repeat),
+        3=>stage(n,1,0,.Lower),11=>stage(n,1,0,.Lower),19=>stage(n,1,0,.Lower),33=>stage(n,1,0,.Lower),
+        50=>stage(n,1,0,.Lower),58=>stage(n,1,0,.Lower),75=>stage(n,1,0,.Lower),82=>stage(n,1,0,.Lower),
+        4=>stage(n,1,0,.Raise),12=>stage(n,1,0,.Raise),20=>stage(n,1,0,.Raise),34=>stage(n,1,0,.Raise),
+        51=>stage(n,1,0,.Raise),59=>stage(n,1,0,.Raise),76=>stage(n,1,0,.Raise),83=>stage(n,1,0,.Raise),
+        _=>stage(n,1,0,.Ready),
+    }
+}
+// P_BringUpWeapon executes the first A_Raise immediately.
+pub fn bring_up(id:u64) -> Pose {
+    Pose { state:lower(id)+1,left:1,sx:0,sy:122*UNIT,pending:0,refire:0,down:true,flash:0,glow:0,light:0 }
+}
+priv fn flash_time(n:u64) -> i64 {
+    match n { 17=>7,30=>4,31=>3,47=>5,48=>4,55=>5,56=>5,63=>3,64=>4,65=>4,66=>4,79=>4,80=>4,88=>11,89=>6,_=>0 }
+}
+priv fn flash_light(n:u64) -> u64 {
+    match n { 0=>0,31=>2,48=>2,56=>2,65=>2,66=>2,89=>2,_=>1 }
+}
+priv fn show_flash(mut v:Pose,n:u64) {
+    v.flash=n; v.glow=flash_time(n); v.light=flash_light(n)
+}
+priv fn advance_flash(mut v:Pose) {
+    if v.flash==0 { return }
+    v.glow-=1
+    if v.glow==0 {
+        let n=v.flash
+        let next=if n==30 || n==47 || (n>=63 && n<66) || n==88 { n+1 } else { 0u64 }
+        show_flash(mut v,next)
+    }
+}
+pub fn gun_image(id:u64,n:u64) -> u64 {
+    let base=tag(match id { 1=>"PUNGA0",2=>"PISGA0",3=>"SHTGA0",4=>"CHGGA0",5=>"MISGA0",6=>"PLSGA0",7=>"BFGGA0",8=>"SAWGA0",_=>"SHT2A0" })
+    base+(overlay(n).frame<<32)
+}
+pub fn flash_image(n:u64) -> u64 {
+    tag(match n { 17=>"PISFA0",30=>"SHTFA0",31=>"SHTFB0",47=>"SHT2I0",48=>"SHT2J0",55=>"CHGFA0",56=>"CHGFB0",63=>"MISFA0",64=>"MISFB0",65=>"MISFC0",66=>"MISFD0",79=>"PLSFA0",80=>"PLSFB0",88=>"BFGFA0",89=>"BFGFB0",_=>"" })
+}
+pub fn load_overlays(mut a:Art,b:[u8],d:[Lump]) {
+    for id in 1..=9u64 {
+        let count:u64=match id { 1=>4,2=>3,3=>4,8=>4,9=>8,_=>2 }
+        for frame in 0..count { let _=sprite(mut a,b,d,gun_image(id,0)+(frame<<32)) }
+    }
+    for n in 17..=89u64 { if flash_time(n)>0 { let _=sprite(mut a,b,d,flash_image(n)) } }
+}
+pub fn pose_valid(p:Player) -> bool {
+    if p.weapon<1 || p.weapon>9 { return false }
+    let v=p.pose
+    if v.pending>9 || (v.pending!=0 && (v.pending==p.weapon || p.owned&(1u64<<v.pending)==0)) { return false }
+    if v.sx< -16*UNIT || v.sx>17*UNIT || v.sy<32*UNIT || v.sy>=128*UNIT || v.refire>1000000000 { return false }
+    let end:u64=match p.weapon { 1=>9,2=>16,3=>29,4=>53,5=>61,6=>78,7=>87,8=>72,_=>44 }
+    if v.state<ready(p.weapon) || v.state>end || v.left<=0 || v.left>overlay(v.state).ticks { return false }
+    if v.state==lower(p.weapon) && v.pending==0 { return false }
+    if v.flash==0 { return v.glow==0 && v.light==0 }
+    let first:u64=match p.weapon { 2=>17,3=>30,4=>55,5=>63,6=>79,7=>88,9=>47,_=>0 }
+    let count:u64=match p.weapon { 2=>1,5=>4,_=>2 }
+    if first==0 || v.flash<first || v.flash>=first+count { return false }
+    v.glow>0 && v.glow<=flash_time(v.flash) && v.light==flash_light(v.flash)
+}
+priv fn weapon_bob(mut p:Player) {
+    let b=p.body
+    let amount=std.num.min((fixed_product(b.mx,b.mx)+fixed_product(b.my,b.my))>>2,16*UNIT)
+    let phase=((p.tic-1)&63).to_i64()*128
+    p.pose.sx=UNIT+fixed_product(amount,sine_bin(phase+2048))
+    p.pose.sy=32*UNIT+fixed_product(amount,sine_bin(phase&4095))
+}
+priv fn do_shot(mut w:Level,mut p:Player,a:Art,n:u64) {
+    if !pay_shot(mut p) { return }
+    let flash:u64=match n { 14=>17,22=>30,36=>47,52=>55,53=>56,77=>79+(random(mut p.index).to_u64()&1),_=>0 }
+    if flash!=0 { show_flash(mut p.pose,flash) }
+    attack(mut w,mut p,a)
+}
+priv fn enter(mut w:Level,mut p:Player,a:Art,held:bool,first:u64) {
+    let n=first
+    // Zero-tic states and action redirects are resolved in this same tic.
+    loop {
+        let s=overlay(n)
+        p.pose.state=n; p.pose.left=s.ticks
+        let begin=false
+        if s.action==Action.Lower {
+            p.pose.sy+=6*UNIT
+            if p.pose.sy>=128*UNIT {
+                p.weapon=p.pose.pending; p.pose.pending=0; p.pose.sy=128*UNIT
+                if p.weapon==8 { p.sound=tag("DSSAWUP") }
+                n=lower(p.weapon)+1; continue
+            }
+        } else if s.action==Action.Raise {
+            p.pose.sy-=6*UNIT
+            if p.pose.sy<=32*UNIT { p.pose.sy=32*UNIT; n=ready(p.weapon); continue }
+        } else if s.action==Action.Ready {
+            if n==67 { p.sound=tag("DSSAWIDL") }
+            if p.pose.pending!=0 { n=lower(p.weapon); continue }
+            if held && (!p.pose.down || (p.weapon!=5 && p.weapon!=7)) {
+                p.pose.down=true; begin=true
+            } else {
+                if !held { p.pose.down=false }
+                weapon_bob(mut p)
+            }
+        } else if s.action==Action.Repeat || s.action==Action.Close {
+            if s.action==Action.Close { p.sound=tag("DSDBCLS") }
+            if held && p.pose.pending==0 { p.pose.refire+=1; begin=true }
+            else { p.pose.refire=0; if !check_ammo(mut p) { n=lower(p.weapon); continue } }
+        } else if s.action==Action.Check {
+            if !check_ammo(mut p) { n=lower(p.weapon); continue }
+        } else if s.action==Action.Shot { do_shot(mut w,mut p,a,n) }
+        else if s.action==Action.Flash { show_flash(mut p.pose,if n==60 { 63 } else { 88 }) }
+        else if s.action==Action.Charge { p.sound=tag("DSBFG") }
+        else if s.action==Action.Open { p.sound=tag("DSDBOPN") }
+        else if s.action==Action.Load { p.sound=tag("DSDBLOAD") }
+        if begin {
+            if !check_ammo(mut p) { n=lower(p.weapon); continue }
+            noise(mut w)
+            n=attack_state(p.weapon); continue
+        }
+        if s.ticks>0 { break }
+        n=s.next
+    }
+}
+pub fn move_overlay(mut w:Level,mut p:Player,a:Art,held:bool) {
+    p.pose.left-=1
+    if p.pose.left==0 {
+        let next=overlay(p.pose.state).next
+        enter(mut w,mut p,a,held,next)
+    }
+    advance_flash(mut p.pose)
+}

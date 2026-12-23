@@ -151,9 +151,9 @@ pub fn assets(b:[u8],d:[Lump],mut w:Level) -> Art {
     for n in ["MISLA5","MISLB0","BEXPB0","BFE1B0","PLSEC0","BAL1C0","PLSSA0","BFS1A0","BAL2A0","APLSA0","BAL7A1A5","BAL1A0"] {
         let _=sprite(mut a,b,d,tag(n))
     }
-    for id:u64 in 1..=9 {
-        let spec=weapon(id)
-        for n in [spec.idle,spec.recoil,spec.flash] { let _=sprite(mut a,b,d,n) }
+    load_overlays(mut a,b,d)
+    for base in ["PLSEA0","BFE1A0","APBXA0","MISLB0","PLSSA0","BFS1A0"] {
+        for frame in 0..6u64 { let _=sprite(mut a,b,d,tag(base)+(frame<<32)) }
     }
     for n in ["M_DOOM","M_PAUSE","M_SKULL1","M_SKULL2","M_NGAME","M_LOADG","M_SAVEG","M_QUITG","STFDEAD0","STFGOD0"] {
         let _=sprite(mut a,b,d,tag(n))

@@ -12,10 +12,12 @@ test "quirk odd positive step loses low bit but negative retains it" {
     let p=player(0.0)
     p.body.mx=20*UNIT+1
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x==20.0
     w.x=0.0
     p.body.mx= -20*UNIT-1
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert (w.x*65536.0).to_i64()== -20*UNIT-1
 }
 
@@ -27,9 +29,11 @@ test "quirk maximum negative thrust stopped by thin one sided line" {
     let p=player(0.0)
     p.body.mx= -60*UNIT
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x>= -2.0 && w.x<0.0 && p.body.mx==0
     let x=w.x
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x==x
 }
 
@@ -39,9 +43,11 @@ test "quirk large negative step cannot pass through a barrel" {
     let p=player(0.0)
     p.body.mx= -30*UNIT
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x==0.0
     w.things[0].kind=0
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x< -20.0
 }
 
@@ -56,10 +62,12 @@ test "quirk diagonal wall blocks both sides, front projects, back stairsteps" {
     assert line_back(e,w.x,w.y) && opening(w,10.0,30.0,0).solid
     p.body.mx=10*UNIT; p.body.my= -10*UNIT
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x==0.0 && w.y==40.0
     w.x=40.0; w.y=0.0
     assert !line_back(e,w.x,w.y) && opening(w,30.0,10.0,0).solid
     p.body.mx= -10*UNIT; p.body.my=10*UNIT
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x<40.0 && w.y>0.0 && w.x-w.y>=32.0
 }

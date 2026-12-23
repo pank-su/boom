@@ -16,6 +16,15 @@ HOOK = r'''
                leveltime, m->x, m->y, m->z, m->momx, m->momy, m->momz,
                (unsigned)m->angle, players[0].health, prndindex, m->floorz,
                (int)players[0].readyweapon);
+        player_t *p = &players[0];
+        pspdef_t *gun = &p->psprites[ps_weapon], *flash = &p->psprites[ps_flash];
+        printf("WEAP %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+               leveltime, (int)p->readyweapon+1,
+               p->pendingweapon == wp_nochange ? 0 : (int)p->pendingweapon+1,
+               gun->state ? (int)(gun->state-states) : 0, gun->tics, gun->sx, gun->sy,
+               flash->state ? (int)(flash->state-states) : 0, flash->tics,
+               p->extralight, p->refire, !!p->attackdown,
+               p->ammo[am_clip], p->ammo[am_shell], p->ammo[am_cell], p->ammo[am_misl]);
     }
 '''
 

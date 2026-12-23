@@ -87,6 +87,8 @@ pub fn try_player(mut w:Level,mut p:Player,dx:i64,dy:i64) -> bool {
 pub fn move_player(mut w:Level,mut p:Player,forward:i64,side:i64,turn:i64) {
     thrust(mut p.body,forward,side,turn)
     w.yaw=p.body.angle.to_f64()*std.f64.TAU/65536.0
+}
+pub fn move_body(mut w:Level,mut p:Player,forward:i64,side:i64) {
     let mx=p.body.mx
     let my=p.body.my
     if mx!=0 || my!=0 {

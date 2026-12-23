@@ -107,6 +107,7 @@ test "remaining half step still runs after a slide" {
     let p=player(0.0)
     p.body.mx=20*UNIT; p.body.my=4*UNIT
     move_player(mut w,mut p,0,0,0)
+    move_body(mut w,mut p,0,0)
     assert w.x<2.0 && w.y>7.0 && w.y<8.0
 }
 

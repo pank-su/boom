@@ -1,0 +1,9 @@
+Package {
+    name: "doomport"
+    version: "0.1.0"
+    src: "."
+    ffi: Ffi {
+        symbols: ["boom_frame", "boom_play"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

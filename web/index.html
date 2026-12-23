@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101110">
+  <meta name="description" content="Play BOOM, Astra’s Blood port of DOOM. The game runs locally in WebAssembly with Freedoom levels, music and graphics.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>BOOM — A Blood port by Astra</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="game.css">
+  <script type="module" src="game.mjs"></script>
+</head>
+<body>
+  <header><h1><img src="mark.svg" alt="" width="40" height="40">BOOM</h1><span>DOOM IN BLOOD</span><a href="https://github.com/pank-su/boom">Source ↗</a></header>
+  <main>
+    <section id="cabinet" aria-label="Game">
+      <div id="screen">
+        <canvas tabindex="0" width="320" height="200" aria-label="Game screen. Use WASD to move, arrow keys to turn, Space to shoot and E to use."></canvas>
+        <div id="cover"><div><small id="caption">FREEDOOM / PHASE 1</small><strong id="title">E1M1</strong>
+          <button id="play">▶ Start game</button><p id="status" role="status">About 10 MB • Runs locally</p></div></div>
+      </div>
+      <div id="bar"><output id="where">E1M1</output>
+        <button id="pause" disabled>Pause</button><button id="restart" disabled>Restart</button>
+        <button id="sound" aria-pressed="true">Sound on</button><button id="full">Fullscreen</button>
+      </div>
+      <div id="pad" aria-label="Touch controls">
+        <div class="move"><button data-key="ArrowLeft" aria-label="Turn left">↶</button><button data-key="KeyW" aria-label="Forward">↑</button><button data-key="ArrowRight" aria-label="Turn right">↷</button>
+        <button data-key="KeyA" aria-label="Strafe left">←</button><button data-key="KeyS" aria-label="Back">↓</button><button data-key="KeyD" aria-label="Strafe right">→</button></div>
+        <div class="act"><button data-key="Tab">Map</button><button data-key="KeyE">Use</button><button id="fire" data-key="Space">Fire</button></div>
+      </div>
+    </section>
+    <aside>
+      <h2>New game</h2>
+      <div class="options">
+        <label>Campaign<select id="phase"><option value="1">Freedoom: Phase 1</option><option value="2">Freedoom: Phase 2</option></select></label>
+        <label>Map<select id="level"></select></label>
+        <label>Skill<select id="skill"><option value="0">1 · Easiest</option><option value="1">2 · Easy</option><option value="2" selected>3 · Normal</option><option value="3">4 · Hard</option><option value="4">5 · Hardest</option></select></label>
+      </div>
+      <button id="change" hidden>Start selected map</button>
+      <label id="weaponLabel">Weapon<select id="weapon"><option value="0">Select a weapon</option></select></label>
+      <h2>Controls</h2>
+      <dl>
+        <div><dt>Move</dt><dd>W A S D</dd></div><div><dt>Turn</dt><dd>← → / mouse</dd></div>
+        <div><dt>Fire</dt><dd>Space / click</dd></div><div><dt>Use</dt><dd>E</dd></div>
+        <div><dt>Run</dt><dd>Shift</dd></div><div><dt>Weapon</dt><dd>1 – 9</dd></div>
+        <div><dt>Map / zoom</dt><dd>Tab / − +</dd></div><div><dt>Pause</dt><dd>P / Esc</dd></div>
+      </dl>
+      <p class="hint">Click the screen for mouse control. On touchscreens, drag to turn. Pick up weapons before switching.</p>
+    </aside>
+  </main>
+  <footer><span>Blood port and web player by <b>Astra</b></span><span>Original DOOM by id Software</span><a href="FREEDOOM-CREDITS.txt">Freedoom credits</a><a href="FREEDOOM-COPYING.txt">Data license</a><a href="LICENSE.txt">GPL</a></footer>
+  <noscript>Enable JavaScript and WebAssembly to play.</noscript>
+</body>
+</html>

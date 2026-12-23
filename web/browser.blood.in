@@ -1,0 +1,71 @@
+// GPL-2.0-or-later. Browser platform driver. The game loop owns all state.
+namespace doomport
+
+extern service Browser {
+    fn present(pixels:[u32],pcm:[u8],name:[u8],tic:u32,hp:i32,ammo:i32,kills:i32) -> u32 = "boom_frame";
+}
+priv fn direction(keys:u64,positive:u64,negative:u64) -> i64 {
+    let a:i64=if keys&positive!=0 { 1 } else { 0 }
+    a-(if keys&negative!=0 { 1 } else { 0 })
+}
+@export("boom_play")
+pub fn web_game(b:[u8],map_id:u32,difficulty:u32) -> u32 {
+    let d=directory(b)
+    let commercial=find(d,tag("MAP01"))<d.len()
+    let id=map_id.to_u64()
+    if id==0 || id>(if commercial { 32 } else { 36 }) || difficulty>4 { return 1 }
+    let current=if commercial {
+        if id<10 { "MAP0$id" } else { "MAP$id" }
+    } else { "E${(id-1)/9+1}M${(id-1)%9+1}" }
+    let skill=difficulty.to_u64()
+    let f=frame()
+    let p=player(0.0)
+    let fresh=true
+    provide { Browser } {
+        loop {
+            let level=tag(current)
+            let marker=find(d,level)
+            if marker+8>=d.len() { return 2 }
+            let seed=if fresh { 0u64 } else { p.index }
+            let w=start_map(b,d,marker,skill,false,seed)
+            if !w.valid { return 3 }
+            let a=assets(b,d,mut w)
+            if a.rgb.len()!=8192 { return 4 }
+            let z=w.rooms[sector_at(w,w.x,w.y)].low
+            if fresh { p=player(z) }
+            else {
+                p.invul=0; p.suit=0; p.visor=0; p.blur=0; p.berserk=false
+                p.done=false; p.secret=false; p.z=z; p.keys=0
+            }
+            p.skill=skill; p.commercial=commercial
+            p.pose=bring_up(p.weapon); p.use_down=true
+            p.body=body_at(z,w.yaw); p.tic=0; p.kills=0; p.index=w.initial_rng
+            init_lights(mut w,mut p.index)
+            let music=soundtrack(b,d,level)
+            let pcm:Vec<u8>=[]
+            let zoom=0.2f64
+            let overlay=false
+            loop {
+                draw(mut f,w,a,p)
+                if overlay { automap(mut f,w,zoom) }
+                let keys=Browser.present(f.color,pcm,current,p.tic.to_u32(),p.hp.to_i32(),p.bullets.to_i32(),p.kills.to_i32()).to_u64()
+                if keys&16384!=0 { fresh=true; break }
+                if p.hp<=0 { pcm.clear(); continue }
+                if keys&512!=0 { overlay=!overlay }
+                if keys&32768!=0 { zoom=std.num.min(1.5,zoom*1.25) }
+                if keys&65536!=0 { zoom=std.num.max(0.02,zoom/1.25) }
+                let slot=(keys>>10)&15
+                if slot>0 && slot<10 { select_slot(mut p,slot) }
+                let run=keys&64!=0
+                let forward=direction(keys,1,2)*(if run { 50 } else { 25 })
+                let strafe=direction(keys,8,4)*(if run { 40 } else { 24 })
+                let mouse=((keys>>17)&16383).to_i64()-(if keys&2147483648!=0 { 16384 } else { 0 })
+                let turn=direction(keys,16,32)*(if run { 1280 } else { 640 })+mouse
+                step(mut w,mut p,a,forward,strafe,turn,keys&128!=0,keys&256!=0)
+                if p.done { current=route(current,p.secret); fresh=false; break }
+                pcm=sound_frame(mut music,b,d,p.sound)
+            }
+            if current.len()==0 { return 0 }
+        }
+    }
+}

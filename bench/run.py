@@ -20,7 +20,8 @@ FIXTURES = {
 
 
 DEMOS = {'E1M6': (b'DEMO1', 2, 1, 6), 'MAP03': (b'DEMO1', 2, 1, 3), 'MAP22': (b'DEMO3', 3, 1, 22)}
-CONTROL_TAGS = {'Woof': 'BOOM_WOOF', 'PrBoom+': 'BOOM_PRPLUS', 'DSDA-Doom': 'BOOM_DSDA'}
+CONTROL_TAGS = {'Woof': 'BOOM_WOOF', 'PrBoom+': 'BOOM_PRPLUS', 'DSDA-Doom': 'BOOM_DSDA',
+                'PureDOOM': 'BOOM_PURE', 'Headless Doom': 'BOOM_HEADLESS'}
 
 
 def demo_prefix(data, length, level):
@@ -94,6 +95,8 @@ def main():
     ap.add_argument('--checked-classic', action='store_true', help='require references.py --count-views')
     ap.add_argument('--prboom', type=Path, help='PrBoom+ build from bench/boom_family.py')
     ap.add_argument('--dsda', type=Path, help='DSDA-Doom build from bench/boom_family.py')
+    ap.add_argument('--pure', type=Path, help='instrumented PureDOOM')
+    ap.add_argument('--headless', type=Path, help='instrumented Headless Doom')
     ap.add_argument('--woof', type=Path, help='validated Woof build from bench/woof.py')
     ap.add_argument('--immediate', action='store_true', help='join the SDL renderer after each tic, without presentation')
     ap.add_argument('--level', choices=tuple(FIXTURES), default='E1M6')
@@ -110,7 +113,7 @@ def main():
     mode = 'immediate' if args.immediate else 'timedemo'
     commands = {'BOOM': [args.boom.resolve(), wad, args.level, mode, 'clip.lmp'],
                 'doomgeneric': [args.doomgeneric.resolve(), *switches],
-                'Chocolate Doom': [args.chocolate.resolve(), *switches]}
+                'Chocolate Doom': [args.chocolate.resolve(), *switches, '-config', 'classic.cfg']}
     if args.woof:
         commands['Woof'] = [args.woof.resolve(strict=True), *common,
                             '-noautoload', '-nouncapped', '-config', 'classic.cfg']
@@ -125,6 +128,12 @@ def main():
                          '-window', '-nomouse', '-geom', '320x200', '-config', 'classic.cfg']
         if key == 'DSDA-Doom':
             commands[key].append('-noautoload')
+    if args.pure:
+        commands['PureDOOM'] = [args.pure.resolve(strict=True), '-timedemo', 'clip', '-noblit']
+    if args.headless:
+        commands['Headless Doom'] = [args.headless.resolve(strict=True), 'benchmark',
+                                     '-timedemo', 'clip', '-noblit', '-iwad',
+                                     'doomu.wad' if args.level == 'E1M6' else 'doom2.wad']
     runs = 3*len(commands)  # Rotate through all starting positions three times.
     ns = {name: [] for name in commands}
     frame_times = {name: [] for name in commands}
@@ -140,6 +149,8 @@ def main():
             root = Path(d)/name
             root.mkdir()
             (root/'clip.lmp').write_bytes(clip)
+            if name in ('PureDOOM', 'Headless Doom'):
+                (root/('doomu.wad' if args.level == 'E1M6' else 'doom2.wad')).symlink_to(wad)
             if name in data_files:
                 asset = data_files[name]
                 (root/asset.name).symlink_to(asset)
@@ -148,6 +159,8 @@ def main():
         for iteration in range(runs+1):
             for name in names:
                 home = Path(d)/name
+                if name == 'Chocolate Doom':
+                    (home/'classic.cfg').write_text('screenblocks 10\ndetaillevel 0\n')
                 if name == 'Woof':
                     (home/'classic.cfg').write_text(
                         'current_video_height 200\ncorrect_pixel_ratio 1\naspect_ratio 1\n'
@@ -160,6 +173,8 @@ def main():
                 env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home),
                            XDG_DATA_HOME=str(home), SDL_VIDEODRIVER='dummy',
                            SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software')
+                if name in ('PureDOOM', 'Headless Doom'):
+                    env.update(HOME='.', DOOMWADDIR='.')
                 if name == 'Woof':
                     env.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy')
                 start = time.perf_counter_ns()

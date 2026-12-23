@@ -1,5 +1,7 @@
 # Reproduce the six-engine comparison
 
+For the [eight-engine comparison](eight.md), use the current scripts and the build steps below. For the historical six-engine texture results only, use the scripts at `5ab7ab9`: their framebuffer check did not catch a smaller default game view in Chocolate Doom. Current scripts explicitly select and validate the full 320×168 game view.
+
 Use an Apple Silicon Mac with Command Line Tools, CMake, Ninja, pkg-config, SDL2-compat, SDL3, Python 3 and Blood 0.0.19 on PATH. The results used Apple Clang 17, CMake 4.5.1 and SDL3 3.4.14. Run the sections in order in one shell from the BOOM repository root. Set `WAD1` and `WAD2` to the two trusted, extracted Freedoom 0.13.0 IWAD files. Do not modify the memory-mapped inputs while a run is in progress. No commercial data is required.
 
 ## Classic controls and Woof

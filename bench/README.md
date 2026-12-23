@@ -1,6 +1,25 @@
 # BOOM benchmarks
 
-## Native: guarded texture stepping
+## Native: eight engines at the same viewport size
+
+BOOM had the lowest median time in both series on each input. PureDOOM was second in all eight series. The numbers below are **milliseconds between the first and last completed views**, not FPS or time per frame. Each cell pools 48 runs on an eight-core Apple M1 Pro with ThinLTO. There were 349 intervals for 350 commands and 699 for 700.
+
+| Map | Commands | BOOM | PureDOOM | Chocolate Doom | Headless Doom | doomgeneric | Woof | PrBoom+ | DSDA-Doom | Less time vs PureDOOM |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E1M6 | 350 | 29.701 | 48.474 | 52.792 | 53.589 | 77.510 | 101.467 | 76.496 | 78.461 | 38.73% |
+| MAP03 | 350 | 21.598 | 25.252 | 27.598 | 30.957 | 52.040 | 41.087 | 36.993 | 37.781 | 14.47% |
+| MAP22 | 350 | 19.129 | 23.553 | 26.503 | 29.458 | 51.310 | 39.307 | 36.612 | 38.801 | 18.79% |
+| MAP03 | 700 | 44.322 | 56.401 | 60.937 | 67.431 | 110.010 | 94.227 | 84.261 | 84.993 | 21.42% |
+
+BOOM finished first in 186 of 192 rounds for the view interval and 187 of 192 for the full process. Its median process time was also lowest in every series. Both metrics exclude display presentation. BOOM uses parallel rendering; this is not a single-core comparison.
+
+**Workload limits.** The engines replayed identical commands but did not always reach the same state. Final HP (BOOM vs all controls): E1M6 64 vs 100, short MAP03 108 vs 108, MAP22 55 vs 100, long MAP03 68 vs 80. Long MAP03 includes the short prefix. These are four workloads on three maps, not four independent demos or a ranking of every port.
+
+**Correction.** Checking the 320×200 framebuffer alone missed a smaller 288×144 game view in the default Chocolate Doom configuration. The new runs explicitly set its view to 320×168 and reject any other viewport in all seven references. Do not combine earlier results with these. The BOOM executable did not change.
+
+[Raw runs, hashes and process medians](results/m1-pro-eight.json) · [Build and repeat the comparison](eight.md)
+
+## Historical: guarded texture stepping
 
 BOOM had the lowest median in each of 15 series on an eight-core Apple M1 Pro, both for the process and for the interval between the first and last completed views. All six engines used ThinLTO. This comparison covers four inputs on three maps, not all games, platforms or ports.
 

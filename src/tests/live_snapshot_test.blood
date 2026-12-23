@@ -77,3 +77,14 @@ test "projection retains a clipped sprite and culls missing and offscreen pictur
     t.y=0.0; t.pic=0
     assert project_mob(t,w,a,41.0,1.0,0.0).is_none()
 }
+
+test "balance reserves caller time to assemble finished bands" {
+    let edges=[0u64,64,128,192,256,320]
+    let times=[40000u64,40000,40000,40000,40000]
+    balance(mut edges,times)
+    assert edges[1]<64 && edges[0]==0 && edges[5]==320
+    for i in 0..5u64 {
+        assert edges[i+1]>=edges[i]+32 && edges[i+1]<=edges[i]+96
+        assert edges[i]%4==0
+    }
+}

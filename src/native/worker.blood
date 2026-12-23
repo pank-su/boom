@@ -83,7 +83,36 @@ pub fn paint_worker(task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,wake
 priv fn wake_lane(state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,v:u64) {
     if state.swap(v,.AcqRel)==WORKER_PARKED { let r=wake.send(1); assert r.is_ok() }
 }
-pub fn submit(task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,w:Level,p:Player,x:u64,end:u64,list:Vec<Billboard>) {
+
+// The crew stays together for one level and receives every update. The first
+// dispatch seeds all copies; later frames only need the visible room fields.
+pub fn room_delta(mut last:Vec<Room>,mut changes:Vec<u64>,rooms:Vec<Room>) {
+    changes.clear()
+    if last.len()!=rooms.len() {
+        last.clear(); last.append_copy(rooms)
+        return
+    }
+    let cache=last.slice_mut(0,rooms.len())
+    for i in 0..rooms.len() {
+        let a=cache[i]
+        let b=rooms[i]
+        if a.low!=b.low || a.high!=b.high || a.light!=b.light || a.floor_pic!=b.floor_pic || a.ceil_pic!=b.ceil_pic {
+            changes.push(i)
+            cache[i]=b
+        }
+    }
+}
+pub fn apply_rooms(mut local:Vec<Room>,rooms:Vec<Room>,changes:[u64]) {
+    if local.len()!=rooms.len() {
+        local.clear(); local.append_copy(rooms)
+        return
+    }
+    if changes.len()==0 { return }
+    let dst=local.slice_mut(0,rooms.len())
+    for i in changes { dst[i]=rooms[i] }
+}
+
+pub fn submit(task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,w:Level,p:Player,x:u64,end:u64,list:Vec<Billboard>,changes:[u64]) {
     task.with { mut job =>
         if end!=0 {
             assert end<=320 && end>=x+32 && end<=x+96
@@ -91,7 +120,7 @@ pub fn submit(task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,wake:std.s
         }
         job.hero=p
         job.world.x=w.x; job.world.y=w.y; job.world.yaw=w.yaw
-        job.world.rooms.clear(); job.world.rooms.append_copy(w.rooms)
+        apply_rooms(mut job.world.rooms,w.rooms,changes)
         job.world.shots.clear(); job.world.shots.append_copy(w.shots)
         job.image.mobs.clear(); job.image.mobs.append_copy(list)
     }
@@ -138,10 +167,11 @@ pub fn balance(mut edges:[u64],times:[u64]) {
 pub fn draw_live(mut f:Frame,mut view:NativeView,team:[Lane],w:Level,a:Art,p:Player) {
     let times=[0u64,0,0,0,0]
     project_mobs(mut view.bands[0].mobs,w,a,p.z+41.0+1.6*p.bob.sin())
+    if team.len()>0 { room_delta(mut view.rooms,mut view.changed,w.rooms) }
     let edges=view.cuts
     for k in 0..team.len() {
         let j=team.len()-1-k
-        submit(team[j].task,team[j].state,team[j].wake,w,p,edges[j+1],edges[j+2],view.bands[0].mobs)
+        submit(team[j].task,team[j].state,team[j].wake,w,p,edges[j+1],edges[j+2],view.bands[0].mobs,view.changed)
     }
     if team.len()==4 { view.bands[0].pitch=edges[1] }
     let start=std.perf.now_ns()
@@ -182,7 +212,7 @@ priv fn run_scoped(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],mo
     needs { Sdl,std.tasks.Tasks,std.sys.Stdio,std.sys.Fs } {
     if i==team.len() {
         let cuts=if team.len()==4 { [0u64,64,128,192,256,320] } else { [0u64,0,0,0,0,0] }
-        let view=NativeView { bands:[],last:.None,cuts }
+        let view=NativeView { rooms:[],changed:[],bands:[],last:.None,cuts }
         let offline=mode=="timedemo" || mode=="trace"
         if !offline { view.bands.push(live_tile(0,team.len()+1)) }
         if offline || mode=="immediate" {

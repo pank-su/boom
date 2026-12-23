@@ -12,11 +12,11 @@ pub fn hud_key(p:Player) -> HudKey {
 }
 // Created once per level and bound to its output frame. Only the menu writes
 // over the HUD between frames; invalidate the key when it does.
-pub struct NativeView { cuts:[u64;6],bands:Vec<Frame>, last:Option<HudKey> }
+pub struct NativeView { rooms:Vec<Room>,changed:Vec<u64>,cuts:[u64;6],bands:Vec<Frame>, last:Option<HudKey> }
 pub fn render_bands() -> NativeView {
     let bands:Vec<Frame>=[]
     for i in 0..8u64 { bands.push(viewport(i*2,2)) }
-    NativeView { cuts:[0,0,0,0,0,0],bands:move bands,last:.None }
+    NativeView { rooms:[],changed:[],cuts:[0,0,0,0,0,0],bands:move bands,last:.None }
 }
 
 // Only the colour image crosses the join. Depth tests finish inside each band;

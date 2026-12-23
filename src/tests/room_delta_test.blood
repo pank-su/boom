@@ -1,0 +1,25 @@
+namespace doomport
+
+test "one room delta feeds two independent workers across light and height changes" {
+    let rooms=Vec.filled<Room>(8,Room { low:0.0,high:72.0,floor_pic:1,ceil_pic:0,light:190,group:0,special:0,target:128.0 })
+    let previous:Vec<Room>=[]
+    let changes:Vec<u64>=[]
+    let a:Vec<Room>=[]
+    let b:Vec<Room>=[]
+    room_delta(mut previous,mut changes,rooms)
+    apply_rooms(mut a,rooms,changes); apply_rooms(mut b,rooms,changes)
+    assert a.len()==8 && b[7].light==190
+    rooms[5].low=5.0; rooms[6].light=70; rooms[7].high=45.0
+    rooms[1].ceil_pic=5; rooms[3].floor_pic=9
+    room_delta(mut previous,mut changes,rooms)
+    assert changes.len()==5
+    apply_rooms(mut a,rooms,changes)
+    assert a[6].light==70 && b[6].light==190
+    apply_rooms(mut b,rooms,changes)
+    assert b[5].low==5.0 && b[7].high==45.0 && b[1].ceil_pic==5 && b[3].floor_pic==9
+    room_delta(mut previous,mut changes,rooms)
+    assert changes.len()==0
+    rooms[6].light=190
+    room_delta(mut previous,mut changes,rooms)
+    assert changes.len()==1 && changes[0]==6
+}

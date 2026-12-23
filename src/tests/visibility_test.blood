@@ -1,0 +1,36 @@
+namespace doomport
+
+test "reject addresses the directed sector pair and a missing byte stays visible" {
+    let w=empty_level()
+    for i in 0..4u64 {
+        w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:190,group:0,special:0,target:128.0 })
+    }
+    w.reject.push(0x24)
+    assert rejected(w,0,2) && rejected(w,1,1)
+    assert !rejected(w,2,0) && !rejected(w,0,1)
+    assert !rejected(w,3,3)
+}
+
+test "rejected sight still permits sound, updates lastlook and follows the next player sector" {
+    let w=empty_level()
+    for i in 0..2u64 {
+        w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:190,group:0,special:0,target:128.0 })
+        w.links.push([]); w.heard.push(true); w.leaves.push(i)
+    }
+    w.nodes.push(Node { x:0.0,y:0.0,dx:0.0,dy:1.0,right:32768,left:32769 })
+    w.reject.push(4)
+    w.x=64.0
+    let a=Art { images:[],ids:Map.new(),rgb:[],sky:0 }
+    let p=player(0.0)
+    let clock=ActorClock { lastlook:1,tics:1,reaction:8 }
+    w.things.push(create_actor(68,-160.0,0.0,0.0,0,true,clock))
+    w.things.push(create_actor(68,-192.0,0.0,0.0,0,false,clock))
+    think(mut w,mut p,a)
+    assert w.things[0].mind.state==Behavior.Wait && w.things[0].clock.lastlook==0
+    assert w.things[1].mind.state==Behavior.Pursue && w.things[1].clock.lastlook==1
+    assert p.index==0
+    w.x= -1.0
+    w.things[0].clock.tics=1
+    think(mut w,mut p,a)
+    assert w.things[0].mind.state==Behavior.Pursue && p.index==0
+}

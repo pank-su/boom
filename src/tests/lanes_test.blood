@@ -42,16 +42,19 @@ test "live worker hands off an idle tile, draws changing states, then shuts down
     let ref=frame()
     let p=player(0.0)
     let Lane { task,state,wake,done }=lane(1,2)
+    let previous:Vec<Room>=[]
+    let changed:Vec<u64>=[]
     let checks:u64=0
     provide { std.tasks.PoolTasks } {
         scope {
             let child=fork { paint_worker(task,state,wake,done,geometry,a) }
             for i in 0..13u64 {
-                w.yaw=i.to_f64()*0.1; w.rooms[0].light=180-10*i
+                w.yaw=i.to_f64()*0.1; w.rooms[0].light=180-10*(i/2)
                 p.bonus=(i%2).to_i64(); p.pain=(i%3).to_i64()
                 let list:Vec<Billboard>=[]
                 project_mobs(mut list,w,a,p.z+41.0+1.6*p.bob.sin())
-                submit(task,state,wake,w,p,0,0,list)
+                room_delta(mut previous,mut changed,w.rooms)
+                submit(task,state,wake,w,p,0,0,list,changed)
                 scene(mut ref,w,a,p)
                 let _=finish(mut f,task,state,done)
                 for y in 0..168u64 {

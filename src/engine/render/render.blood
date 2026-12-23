@@ -61,6 +61,8 @@ pub fn band_mask(az:f64,ax:f64,bz:f64,bx:f64,offset:u64,n:u64,left:f64,right:f64
     }
     (span_mask(az,ax,bz,bx)>>offset)&((1u64<<n)-1)
 }
+// Keep per-sector setup out of the hot column loop.
+@inline(never)
 priv fn prepare(mut f:Projection,pitch:u64,origin:u64,w:Level,geometry:Level,sec:u64,dx:f64,dy:f64) {
     f.seen[sec]=f.generation
     let bins=tile_bins(origin,pitch)

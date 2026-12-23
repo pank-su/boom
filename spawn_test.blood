@@ -1,0 +1,37 @@
+namespace doomport
+
+test "R_PointOnSide preserves the sign shortcut at exact diagonal node origins" {
+    let leaves=[7u64,11]
+    let n=Node { x: -2064.0,y: -2144.0,dx: -16.0,dy:16.0,right:32768,left:32769 }
+    assert locate([n],leaves,n.x,n.y)==7
+    assert locate([n],leaves,n.x-16.0,n.y+16.0)==11
+    n.dx=16.0; n.dy= -16.0
+    assert locate([n],leaves,n.x,n.y)==11
+    n.dx=16.0; n.dy=16.0
+    assert locate([n],leaves,n.x,n.y)==11
+}
+
+test "spawn roll order: lastlook always, random clock only for positive tics" {
+    let index:u64=0
+    let hero=spawn_clock(1,2,mut index)
+    assert hero.lastlook==0 && hero.tics== -1 && hero.reaction==0 && index==1
+    let guard=spawn_clock(3004,2,mut index)
+    assert guard.lastlook==1 && guard.tics==1 && guard.reaction==8 && index==3
+    let warp=spawn_clock(14,2,mut index)
+    assert warp.lastlook==2 && warp.tics== -1 && index==4
+    let boss=spawn_clock(67,4,mut index)
+    assert boss.lastlook==1 && boss.tics==15 && boss.reaction==0 && index==6
+}
+
+test "kill and item counters distinguish skulls, decorations and remaining targets" {
+    assert count_kill(72) && count_kill(3004) && !count_kill(3006) && !count_kill(2035)
+    assert !spawn_allowed(72,7,2,true) && spawn_allowed(88,7,2,true)
+    assert count_item(2026) && count_item(2014) && !count_item(2011) && !count_item(2025)
+}
+
+test "ceiling decorations use actual actor height; ambush flag is independent of skill" {
+    assert spawn_z_at(72,24.0,160.0)==88.0 && spawn_z_at(61,24.0,160.0)==108.0
+    assert spawn_z_at(3005,24.0,160.0)==24.0 && spawn_z_at(74,24.0,160.0)==72.0
+    assert spawn_angle(89)==536870912 && spawn_angle(-45)==3758096384
+    assert spawn_allowed(3001,10,2,false) && !spawn_allowed(3001,26,2,false)
+}

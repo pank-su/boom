@@ -66,7 +66,7 @@ pub fn tick_motion(mut w:Level) {
         if room.low!=floor {
             for k in 0..w.things.len() {
                 let actor=w.things[k]
-                if actor.z==floor && sector_at(w,actor.x,actor.y)==i { w.things[k].z=room.low }
+                if hanging_height(actor.kind)==0 && actor.z==floor && sector_at(w,actor.x,actor.y)==i { w.things[k].z=room.low }
             }
         }
     }

@@ -59,7 +59,7 @@ priv fn touch_things(mut w:Level,mut p:Player,x:f64,y:f64) -> bool {
         let t=w.things[i]
         if t.kind==0 || (t.x-x).abs()>=144.0 || (t.y-y).abs()>=144.0 { continue }
         if blocks_actor(t,x,y) { return false }
-        if t.hp<=0 && in_reach(t,x,y,p.z) && pickup(mut p,t.kind) {
+        if !shootable(t) && in_reach(t,x,y,p.z) && pickup(mut p,t.kind) {
             w.things[i].kind=0
             w.things[i].pic=0
         }

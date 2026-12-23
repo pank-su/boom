@@ -1,0 +1,68 @@
+// GPL-2.0-or-later. P_SpawnMobj / P_SpawnMapThing. Keep map order, not type order.
+namespace doomport
+
+@derive(Copy,std.Json)
+pub struct ActorClock { lastlook:u64, tics:i64, reaction:u64 }
+
+pub fn count_kill(kind:u64) -> bool {
+    spawn_hp(kind)>0 && kind!=3006 && kind!=2035 && kind!=88
+}
+pub fn count_item(kind:u64) -> bool {
+    (kind>=2013 && kind<=2015) || (kind>=2022 && kind<=2024) || kind==2026 || kind==2045 || kind==83
+}
+pub fn initial_tics(kind:u64) -> i64 {
+    if kind==67 { return 15 }
+    if kind==36 { return 14 }
+    if (count_kill(kind) && kind!=72) || kind==3006 || kind==89 || kind==5 || kind==6 || kind==13 || (kind>=38 && kind<=40) || kind==49 || kind==63 { return 10 }
+    if kind==85 || kind==86 || (kind>=44 && kind<=46) || (kind>=55 && kind<=57) || kind==70 { return 4 }
+    if (count_item(kind) && kind!=2023) || kind==2018 || kind==2019 || kind==2035 || kind==41 || kind==42 || kind==23 || kind==29 || kind==26 { return 6 }
+    -1
+}
+pub fn spawn_clock(kind:u64,skill:u64,mut index:u64) -> ActorClock {
+    let lastlook=random(mut index).to_u64()&3
+    let duration=initial_tics(kind)
+    let tics=if duration>0 { 1+random(mut index)%duration } else { duration }
+    ActorClock { lastlook,tics,reaction:if kind==1 || skill==4 { 0 } else { 8 } }
+}
+pub fn spawn_angle(degrees:i64) -> u64 { ((degrees/45)&7).to_u64()<<29 }
+pub fn hanging_height(kind:u64) -> i64 {
+    match kind {
+        72=>72,49=>68,50=>84,51=>84,52=>68,53=>52,59=>84,60=>68,61=>52,62=>52,63=>68,
+        73=>88,74=>88,75=>64,76=>64,77=>64,78=>64,_=>0,
+    }
+}
+pub fn spawn_z_at(kind:u64,low:f64,high:f64) -> f64 {
+    let h=hanging_height(kind)
+    if h==0 { low } else { high-h.to_f64() }
+}
+pub fn radians(angle:u64) -> f64 { angle.to_f64()*std.f64.TAU/4294967296.0 }
+
+pub fn create_actor(kind:u64,x:f64,y:f64,z:f64,angle:u64,ambush:bool,clock:ActorClock) -> Thing {
+    let hp=spawn_hp(kind)
+    Thing { kind,x,y,z,angle,ambush,clock,hp:if hp==0 { 1000 } else { hp },delay:0,pic:0 }
+}
+pub fn shootable(t:Thing) -> bool { t.hp>0 && spawn_hp(t.kind)>0 }
+
+// Read live map state after all map things and sector effects, before the first command.
+pub fn dump_start(w:Level,p:Player) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let out=std.bytes.Bytes.new()
+    for i in 0..=w.things.len() {
+        if i==w.hero_slot {
+            let r=w.rooms[sector_at(w,w.x,w.y)]
+            let c=w.hero_clock
+            out.push_str("ACT 1 ${(w.x*65536.0).to_i64()} ${(w.y*65536.0).to_i64()} ${p.body.z} ${p.body.angle*UNIT} ${(r.low*65536.0).to_i64()} ${(r.high*65536.0).to_i64()} ${c.lastlook} ${c.tics} ${c.reaction} 0 ${p.hp}\n")
+        }
+        if i==w.things.len() { break }
+        let t=w.things[i]
+        let r=w.rooms[sector_at(w,t.x,t.y)]
+        let c=t.clock
+        let ambush:u64=if t.ambush { 1 } else { 0 }
+        out.push_str("ACT ${t.kind} ${(t.x*65536.0).to_i64()} ${(t.y*65536.0).to_i64()} ${(t.z*65536.0).to_i64()} ${t.angle} ${(r.low*65536.0).to_i64()} ${(r.high*65536.0).to_i64()} ${c.lastlook} ${c.tics} ${c.reaction} $ambush ${t.hp}\n")
+    }
+    for i in 0..w.rooms.len() {
+        let r=w.rooms[i]
+        out.push_str("SEC $i ${(r.low*65536.0).to_i64()} ${(r.high*65536.0).to_i64()} ${r.light} ${r.special}\n")
+    }
+    out.push_str("START ${w.things.len()+1} ${w.rooms.len()} ${p.index} ${w.max_kills} ${w.max_items} ${w.max_secrets}\n")
+    std.sys.Stdio.write_out(out)?
+}

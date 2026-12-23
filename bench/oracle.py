@@ -20,6 +20,33 @@ HOOK = r'''
 '''
 
 
+START = r'''
+    if (getenv("BOOM_COMPARE_START")) {
+        extern int prndindex;
+        extern void P_MobjThinker(mobj_t *);
+        int count = 0;
+        for (thinker_t *t = thinkercap.next; t != &thinkercap; t = t->next) {
+            if (t->function.acp1 != (actionf_p1) P_MobjThinker) continue;
+            mobj_t *a = (mobj_t *)t;
+            printf("\nACT %d %d %d %d %u %d %d %d %d %d %d %d\n",
+                   a->player ? 1 : a->info->doomednum, a->x, a->y, a->z,
+                   (unsigned)a->angle, a->floorz, a->ceilingz, a->lastlook,
+                   a->tics, a->reactiontime, !!(a->flags & MF_AMBUSH), a->health);
+            ++count;
+        }
+        for (int id = 0; id < numsectors; ++id) {
+            sector_t *s = &sectors[id];
+            printf("SEC %d %d %d %d %d\n", id, s->floorheight,
+                   s->ceilingheight, s->lightlevel, s->special);
+        }
+        printf("START %d %d %d %d %d %d\n",count,numsectors,prndindex,
+               totalkills,totalitems,totalsecret);
+        fflush(stdout);
+        _Exit(0);
+    }
+'''
+
+
 def build(source, output):
     if output.is_relative_to(source):
         raise ValueError('Keep output outside the source directory')
@@ -33,6 +60,12 @@ def build(source, output):
     if text.count(marker) != 1:
         raise ValueError('Expected exactly one post-tic hook in p_tick.c')
     tick.write_text(text.replace(marker, HOOK + marker))
+    setup = g/'p_setup.c'
+    text = setup.read_text()
+    marker = '    P_SpawnSpecials ();'
+    if text.count(marker) != 1:
+        raise ValueError('Expected exactly one startup hook in p_setup.c')
+    setup.write_text('#include <stdlib.h>\n' + text.replace(marker, marker + START))
     objs = re.search(r'SRC_DOOM = (.+)', (g/'Makefile.sdl').read_text())[1].split()
     if not objs or not all(re.fullmatch(r'[A-Za-z0-9_]+\.o', x) for x in objs):
         raise ValueError('Unexpected object name')

@@ -16,7 +16,7 @@ pub fn save_id(b:[u8],map:u64) -> u64 {
     h
 }
 pub fn save_text(w:Level,p:Player,id:u64) -> str {
-    let s=Snapshot { version:3,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],phases:[],found:[],tracks:[],actions:[] }
+    let s=Snapshot { version:4,origin:id,x:w.x,y:w.y,yaw:w.yaw,hero:p,things:[],shots:[],floors:[],ceilings:[],lights:[],phases:[],found:[],tracks:[],actions:[] }
     for seen in w.found { s.found.push(seen) }
     for light in w.lamps { s.phases.push(LampPhase { wait:light.wait,rising:light.rising }) }
     for t in w.things { s.things.push(t) }
@@ -30,7 +30,7 @@ priv fn safe_point(x:f64,y:f64,z:f64) -> bool {
     x.abs()<1000000.0 && y.abs()<1000000.0 && z.abs()<1000000.0
 }
 priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
-    if s.origin!=id || s.version!=3 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
+    if s.origin!=id || s.version!=4 || !safe_point(s.x,s.y,s.hero.z) || s.yaw.abs()>10000000.0 { return false }
     if s.phases.len()!=w.lamps.len() || s.found.len()>w.rooms.len() { return false }
     let seen=Vec.filled<bool>(w.rooms.len(),false)
     for room in s.found {
@@ -54,6 +54,7 @@ priv fn allowed(w:Level,s:Snapshot,a:Art,id:u64) -> bool {
     if p.weapon<1 || p.weapon>9 || p.owned&(1u64<<p.weapon)==0 || p.bob.abs()>10000000.0 { return false }
     if p.bullets<0 || p.bullets>400 || p.shells<0 || p.shells>100 || p.cells<0 || p.cells>600 || p.rockets<0 || p.rockets>100 { return false }
     for t in s.things {
+        if t.angle>4294967295 || t.clock.lastlook>3 || t.clock.tics< -1 || t.clock.tics>100000 || t.clock.reaction>100000 { return false }
         if t.pic>=a.images.len() || !safe_point(t.x,t.y,t.z) || t.hp>10000 || t.hp< -1000000 || t.delay<0 || t.delay>100000 { return false }
     }
     for shot in s.shots {

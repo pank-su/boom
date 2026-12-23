@@ -177,7 +177,7 @@ pub fn step(mut w:Level,mut p:Player,a:Art,forward:i64,strafe:i64,turn:i64,shoot
         let x=w.x-t.x
         let y=w.y-t.y
         let dist=(x*x+y*y).sqrt()
-        if t.hp>0 {
+        if shootable(t) {
             if t.delay>0 { t.delay-=1 }
             if p.tic%3==i%3 && dist<850.0 && clear_path(w,w.x,w.y,p.z+40.0,t.x,t.y,t.z+38.0) {
                 let melee=t.kind==3002 || t.kind==58 || t.kind==3006

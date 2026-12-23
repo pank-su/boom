@@ -41,7 +41,7 @@ test "slide fraction matches original E1M6 wall at tic 54" {
 
 test "MAP03 decoration 48 obstructs actors but bonus items do not" {
     let w=empty_level()
-    w.things.push(Thing { x:480.0,y:1088.0,z:0.0,kind:48,hp:0,delay:0,pic:0 })
+    w.things.push(Thing { angle:0,ambush:false,clock:ActorClock { lastlook:0,tics: -1,reaction:0 }, x:480.0,y:1088.0,z:0.0,kind:48,hp:0,delay:0,pic:0 })
     assert blocks_actor(w.things[0],452.0,1072.0) && !blocks_actor(w.things[0],448.0,1072.0)
     w.things[0].kind=2014
     assert !blocks_actor(w.things[0],452.0,1072.0)
@@ -86,7 +86,7 @@ test "demo flags select spawn masks and remove only monsters and lost souls" {
 }
 
 test "PIT_CheckThing pickups use box corners and asymmetric vertical reach" {
-    let t=Thing { x:35.0,y:35.0,z:56.0,kind:2014,hp:0,delay:0,pic:0 }
+    let t=Thing { angle:0,ambush:false,clock:ActorClock { lastlook:0,tics: -1,reaction:0 }, x:35.0,y:35.0,z:56.0,kind:2014,hp:0,delay:0,pic:0 }
     assert in_reach(t,0.0,0.0,0.0)
     t.x=36.0
     assert !in_reach(t,0.0,0.0,0.0)

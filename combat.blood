@@ -23,13 +23,13 @@ pub fn launch(mut w:Level,kind:u64,x:f64,y:f64,z:f64,angle:f64,vz:f64,hostile:bo
 }
 pub fn hurt(mut w:Level,mut p:Player,a:Art,id:u64,amount:i64) {
     let t=w.things[id]
-    if t.hp<=0 { return }
+    if !shootable(t) { return }
     t.hp-=amount
     t.delay=12
     if t.hp<=0 {
         if t.kind==2035 { launch(mut w,2035,t.x,t.y,t.z+16.0,0.0,0.0,false) }
         else if t.kind==88 { p.done=true }
-        else { p.kills+=1 }
+        else if count_kill(t.kind) { p.kills+=1 }
         t.pic=picture(a,remains(t.kind))
         t.kind=0
     }
@@ -42,7 +42,7 @@ pub fn aim(w:Level,z:f64,angle:f64,limit:f64) -> u64 {
     let id=w.things.len()
     for i in 0..w.things.len() {
         let t=w.things[i]
-        if t.hp<=0 { continue }
+        if !shootable(t) { continue }
         let x=t.x-w.x
         let y=t.y-w.y
         let dist=x*dx+y*dy
@@ -73,7 +73,7 @@ priv fn detonate(mut w:Level,mut p:Player,a:Art,s:Shot) {
     if hp>0 && clear_path(w,s.x,s.y,s.z,w.x,w.y,p.z+32.0) { strike(w,mut p,s.x,s.y,hp) }
     for i in 0..w.things.len() {
         let t=w.things[i]
-        if t.hp<=0 || t.kind==7 || t.kind==16 { continue }
+        if !shootable(t) || t.kind==7 || t.kind==16 { continue }
         let amount=splash(std.num.max((s.x-t.x).abs(),(s.y-t.y).abs()),s.kind)
         if amount>0 && clear_path(w,s.x,s.y,s.z,t.x,t.y,t.z+28.0) { hurt(mut w,mut p,a,i,amount) }
     }
@@ -109,7 +109,7 @@ pub fn missiles(mut w:Level,mut p:Player,a:Art) {
                 } else {
                     for j in 0..w.things.len() {
                         let t=w.things[j]
-                        if t.hp>0 && (t.x-x).abs()<24.0 && (t.y-y).abs()<24.0 && (z-t.z-28.0).abs()<32.0 {
+                        if shootable(t) && (t.x-x).abs()<24.0 && (t.y-y).abs()<24.0 && (z-t.z-28.0).abs()<32.0 {
                             let base:i64=if s.kind==5 { 20 } else if s.kind==7 { 100 } else { 5 }
                             let amount=base*(1+random(mut p.index)%8)
                             hurt(mut w,mut p,a,j,amount)

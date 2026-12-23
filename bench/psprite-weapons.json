@@ -1,0 +1,169 @@
+{
+  "cases": 27,
+  "failed": 0,
+  "tics": 4995,
+  "rows": [
+    {
+      "weapon": 1,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 1,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 1,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 2,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 2,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 2,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 3,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 3,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 3,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 4,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 4,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 4,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 5,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 5,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 5,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 6,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 6,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 6,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 7,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 7,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 7,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 8,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 8,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 8,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 9,
+      "style": "tap",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 9,
+      "style": "hold",
+      "commands": 185,
+      "differences": {}
+    },
+    {
+      "weapon": 9,
+      "style": "switch",
+      "commands": 185,
+      "differences": {}
+    }
+  ]
+}

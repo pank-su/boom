@@ -2,13 +2,13 @@
 // sequential; completed frames are consumed in their original input order.
 namespace doomport
 
-pub struct Pending { world:Level,hero:Player,image:Frame,number:u64 }
+pub struct Pending { world:Level,hero:Player,image:Frame,number:u64,last:Option<HudKey> }
 pub struct RenderQueue { items:Vec<Pending>,count:u64 }
 pub fn render_queue(size:u64) -> RenderQueue {
     assert size>0 && size<=16
     let items=Vec.with_capacity<Pending>(size)
     for i in 0..size {
-        items.push(Pending { world:empty_level(),hero:player(0.0),image:frame(),number:0 })
+        items.push(Pending { world:empty_level(),hero:player(0.0),image:frame(),number:0,last:.None })
     }
     RenderQueue { items:move items,count:0 }
 }
@@ -31,7 +31,7 @@ pub fn enqueue(mut q:RenderQueue,w:Level,p:Player,number:u64) {
 }
 priv fn draw_pending(mut s:Pending,geometry:Level,a:Art) {
     render_scene(mut s.image,s.world,geometry,a,s.hero)
-    status_bar(mut s.image,a,s.hero)
+    cached_bar(mut s.image,mut s.last,a,s.hero)
 }
 pub fn render_pending(mut q:RenderQueue,geometry:Level,a:Art) needs { std.tasks.Tasks } {
     let n=q.count

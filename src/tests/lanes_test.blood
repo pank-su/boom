@@ -49,9 +49,11 @@ test "live worker hands off an idle tile, draws changing states, then shuts down
             for i in 0..13u64 {
                 w.yaw=i.to_f64()*0.1; w.rooms[0].light=180-10*i
                 p.bonus=(i%2).to_i64(); p.pain=(i%3).to_i64()
-                submit(task,state,wake,w,p)
+                let list:Vec<Billboard>=[]
+                project_mobs(mut list,w,a,p.z+41.0+1.6*p.bob.sin())
+                submit(task,state,wake,w,p,0,0,list)
                 scene(mut ref,w,a,p)
-                finish(mut f,task,state,done)
+                let _=finish(mut f,task,state,done)
                 for y in 0..168u64 {
                     for x in 160..320u64 { assert f.color[y*320+x]==ref.color[y*320+x] }
                 }

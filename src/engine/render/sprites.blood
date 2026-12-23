@@ -97,29 +97,64 @@ pub fn draw(mut f:Frame,w:Level,a:Art,p:Player) {
 pub fn scene(mut f:Frame,w:Level,a:Art,p:Player) {
     render_scene(mut f,w,w,a,p)
 }
-// Geometry is constant during playback. Only camera, rooms, actors and shots
-// come from the captured tic; interactive play passes the live level for both.
+// Keep original THINGS order when projecting once for multiple screen bands.
+@derive(Copy)
+pub struct Billboard { pic:u64,sx:i64,sy:i64,width:i64,height:i64,d:f64,k:u64 }
+
+@inline(always)
+pub fn project_mob(mob:Thing,w:Level,a:Art,eye:f64,dx:f64,dy:f64) -> Option<Billboard> {
+    if mob.pic==0 { return .None }
+    let x=mob.x-w.x
+    let y=mob.y-w.y
+    let d=x*dx+y*dy
+    let side=x*dy-y*dx
+    if d<4.0 || side.abs()>d+72.0 { return .None }
+    let img=a.images[mob.pic]
+    let sx=(160.0+(side-img.left.to_f64())*160.0/d).floor().to_i64()
+    if sx>=320 { return .None }
+    let width=(160.0*img.w.to_f64()/d).ceil().to_i64()
+    if sx+width<=0 { return .None }
+    let sy=row(mob.z+img.top.to_f64(),eye,d)
+    let k=shade(224,d)
+    let height=(176.0*img.h.to_f64()/d).ceil().to_i64()
+    if sy>=168 || sy+height<=0 { return .None }
+    .Some(Billboard { pic:mob.pic,sx,sy,width,height,d,k })
+}
+// Live workers receive screen-space data, never another copy of AI state.
+pub fn project_mobs(mut list:Vec<Billboard>,w:Level,a:Art,eye:f64) {
+    list.clear()
+    let dx=w.yaw.cos()
+    let dy=w.yaw.sin()
+    for mob in w.things {
+        if project_mob(mob,w,a,eye,dx,dy) is .Some(m) { list.push(m) }
+    }
+}
+@inline(always)
+priv fn billboard(mut f:Frame,a:Art,m:Billboard,origin:i64) {
+    if m.sx>=origin+f.pitch.to_i64() || m.sx+m.width<=origin { return }
+    blit(mut f,a.images[m.pic],a.rgb,m.sx-origin,m.sy,m.width,m.height,m.d,m.k)
+}
 pub fn render_scene(mut f:Frame,w:Level,geometry:Level,a:Art,p:Player) {
+    paint_scene(mut f,w,geometry,a,p,false)
+}
+pub fn draw_projected(mut f:Frame,w:Level,geometry:Level,a:Art,p:Player) {
+    paint_scene(mut f,w,geometry,a,p,true)
+}
+priv fn paint_scene(mut f:Frame,w:Level,geometry:Level,a:Art,p:Player,projected:bool) {
     let origin=f.origin.to_i64()
     let eye=p.z+41.0+1.6*p.bob.sin()
     view_level(mut f,a,w,geometry,eye)
     let dx=w.yaw.cos()
     let dy=w.yaw.sin()
-    for mob in w.things {
-        if mob.pic==0 { continue }
-        let x=mob.x-w.x
-        let y=mob.y-w.y
-        let d=x*dx+y*dy
-        let side=x*dy-y*dx
-        if d<4.0 || side.abs()>d+72.0 { continue }
-        let img=a.images[mob.pic]
-        let sx=(160.0+(side-img.left.to_f64())*160.0/d).floor().to_i64()
-        if sx>=origin+f.pitch.to_i64() { continue }
-        let width=(160.0*img.w.to_f64()/d).ceil().to_i64()
-        if sx+width<=origin { continue }
-        let sy=row(mob.z+img.top.to_f64(),eye,d)
-        let k=shade(224,d)
-        blit(mut f,img,a.rgb,sx-origin,sy,width,(176.0*img.h.to_f64()/d).ceil().to_i64(),d,k)
+    if projected {
+        for i in 0..f.mobs.len() {
+            let m=f.mobs[i]
+            billboard(mut f,a,m,origin)
+        }
+    } else {
+        for mob in w.things {
+            if project_mob(mob,w,a,eye,dx,dy) is .Some(m) { billboard(mut f,a,m,origin) }
+        }
     }
     for shot in w.shots {
         let x=shot.x-w.x

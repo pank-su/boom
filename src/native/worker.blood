@@ -16,8 +16,10 @@ pub fn scene_geometry(w:Level) -> Level {
     g
 }
 
+pub struct BandJob { world:Level,hero:Player,image:Frame,elapsed:u64 }
+
 pub linear struct Lane {
-    task:std.sync.Mutex<Pending>,
+    task:std.sync.Mutex<BandJob>,
     state:std.sync.Atomic<u64>,
     wake:std.sync.Channel<u8>,
     done:std.sync.Channel<u8>
@@ -27,6 +29,12 @@ pub linear struct Lane {
 pub fn live_width(width:u64) -> u64 { std.num.clamp(width,1u64,5u64) }
 pub fn live_tile(i:u64,n:u64) -> Frame {
     assert n>0 && n<=5 && i<n
+    if n==5 {
+        // Allocate headroom once, then start with five equal bands.
+        let band=viewport_pixels(0,96)
+        band.origin=i*64; band.pitch=64
+        return move band
+    }
     let first=i*16/n
     viewport(first,(i+1)*16/n-first)
 }
@@ -37,7 +45,7 @@ pub fn make_lanes(n:u64) -> Vec<Lane> {
     lanes
 }
 pub fn lane(i:u64,n:u64) -> Lane {
-    let item=Pending { image:live_tile(i,n),number:0,hero:player(0.0),world:empty_level() }
+    let item=BandJob { image:live_tile(i,n),elapsed:0,hero:player(0.0),world:empty_level() }
     Lane { task:std.sync.Mutex.new(move item),state:std.sync.Atomic.new(0u64),wake:std.sync.Channel.new<u8>(1),done:std.sync.Channel.new<u8>(1) }
 }
 // One producer and one worker per lane. The mutex guards the pixels and
@@ -60,24 +68,38 @@ priv fn await_state(state:std.sync.Atomic<u64>,busy:u64,asleep:u64,ch:std.sync.C
     let (_,park)=state.compare_exchange(busy,asleep,.AcqRel,.Acquire)
     if park { let r=try ch.recv(); assert r.is_ok() }
 }
-pub fn paint_worker(task:std.sync.Mutex<Pending>,state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,done:std.sync.Channel<u8>,geometry:Level,a:Art) {
+pub fn paint_worker(task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,done:std.sync.Channel<u8>,geometry:Level,a:Art) {
     loop {
         await_state(state,IDLE,WORKER_PARKED,wake)
         if state.load(.Acquire)==STOPPED { return }
-        task.with { mut job => render_scene(mut job.image,job.world,geometry,a,job.hero) }
+        task.with { mut job =>
+            let start=std.perf.now_ns()
+            draw_projected(mut job.image,job.world,geometry,a,job.hero)
+            job.elapsed=std.perf.now_ns()-start
+        }
         if state.swap(IDLE,.AcqRel)==CALLER_PARKED { let r=done.send(1); assert r.is_ok() }
     }
 }
 priv fn wake_lane(state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,v:u64) {
     if state.swap(v,.AcqRel)==WORKER_PARKED { let r=wake.send(1); assert r.is_ok() }
 }
-pub fn submit(task:std.sync.Mutex<Pending>,state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,w:Level,p:Player) {
-    task.with { mut job => capture(mut job,w,p,0) }
+pub fn submit(task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>,w:Level,p:Player,x:u64,end:u64,list:Vec<Billboard>) {
+    task.with { mut job =>
+        if end!=0 {
+            assert end<=320 && end>=x+32 && end<=x+96
+            job.image.origin=x; job.image.pitch=end-x
+        }
+        job.hero=p
+        job.world.x=w.x; job.world.y=w.y; job.world.yaw=w.yaw
+        job.world.rooms.clear(); job.world.rooms.append_copy(w.rooms)
+        job.world.shots.clear(); job.world.shots.append_copy(w.shots)
+        job.image.mobs.clear(); job.image.mobs.append_copy(list)
+    }
     wake_lane(state,wake,DRAWING)
 }
-pub fn finish(mut f:Frame,task:std.sync.Mutex<Pending>,state:std.sync.Atomic<u64>,done:std.sync.Channel<u8>) {
+pub fn finish(mut f:Frame,task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,done:std.sync.Channel<u8>) -> u64 {
     await_state(state,DRAWING,CALLER_PARKED,done)
-    task.with { mut job => merge_band(mut f,job.image) }
+    task.with { mut job => merge_band(mut f,job.image); job.elapsed }
 }
 
 pub fn stop_lane(state:std.sync.Atomic<u64>,wake:std.sync.Channel<u8>) { wake_lane(state,wake,STOPPED) }
@@ -89,26 +111,53 @@ pub fn recycle(move l:Lane) {
     std.sync.Channel.release(move done)
 }
 
+// Move each boundary toward an equal share of the cumulative render time.
+// Dampen corrections, cap outliers, and align to four pixels. These timings
+// only affect the next partition, never simulation or the current frame.
+pub fn balance(mut edges:[u64],times:[u64]) {
+    assert times.len()==5 && edges.len()==6
+    let total:u64=0
+    for t in times { total+=std.num.min(1000000u64,t) }
+    if total==0 { return }
+    let prefix:u64=0
+    for i in 1..5u64 {
+        prefix+=std.num.min(1000000u64,times[i-1])
+        let error=(i*total).to_i64()-(prefix*5).to_i64()
+        // 38 is about 60% of the initial 64-pixel width.
+        let shift=std.num.clamp(error*38/total.to_i64(), -12i64,12i64)
+        let low=std.num.max(edges[i-1]+32,edges[i+1]-std.num.min(96u64,edges[i+1]))
+        let high=std.num.min(edges[i-1]+96,edges[i+1]-32)
+        edges[i]=bound((edges[i].to_i64()+shift+2)&(-4i64),low,high)
+    }
+}
+
 // Return only when all 320 columns and the HUD belong to this tic.
 pub fn draw_live(mut f:Frame,mut view:NativeView,team:[Lane],w:Level,a:Art,p:Player) {
+    let times=[0u64,0,0,0,0]
+    project_mobs(mut view.bands[0].mobs,w,a,p.z+41.0+1.6*p.bob.sin())
+    let edges=view.cuts
     for k in 0..team.len() {
         let j=team.len()-1-k
-        submit(team[j].task,team[j].state,team[j].wake,w,p)
+        submit(team[j].task,team[j].state,team[j].wake,w,p,edges[j+1],edges[j+2],view.bands[0].mobs)
     }
-    scene(mut view.bands[0],w,a,p)
+    if team.len()==4 { view.bands[0].pitch=edges[1] }
+    let start=std.perf.now_ns()
+    draw_projected(mut view.bands[0],w,w,a,p)
+    times[0]=std.perf.now_ns()-start
     merge_band(mut f,view.bands[0])
     // Merge completed lanes before waiting on a slower one. HUD comes last.
     let waiting:u64=0
     for j in 0..team.len() {
         if team[j].state.load(.Acquire)==DRAWING { waiting=waiting|(1u64<<j) }
-        else { finish(mut f,team[j].task,team[j].state,team[j].done) }
+        else { times[j+1]=finish(mut f,team[j].task,team[j].state,team[j].done) }
     }
     while waiting!=0 {
         let j=waiting.trailing_zeros()
-        finish(mut f,team[j].task,team[j].state,team[j].done)
+        times[j+1]=finish(mut f,team[j].task,team[j].state,team[j].done)
         waiting=waiting&(waiting-1)
     }
     draw_hud(mut f,mut view,a,p)
+    if team.len()==4 { balance(mut view.cuts,times) }
 }
 
 // The lifetime of a crew is one level. A return, a restart or an I/O failure
@@ -129,7 +178,8 @@ priv fn run_scoped(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],mo
     fixed:Level,team:[Lane],i:u64) -> Result<u8,std.sys.IoError>
     needs { Sdl,std.tasks.Tasks,std.sys.Stdio,std.sys.Fs } {
     if i==team.len() {
-        let view=NativeView { bands:[],last:.None }
+        let cuts=if team.len()==4 { [0u64,64,128,192,256,320] } else { [0u64,0,0,0,0,0] }
+        let view=NativeView { bands:[],last:.None,cuts }
         let offline=mode=="timedemo" || mode=="trace"
         if !offline { view.bands.push(live_tile(0,team.len()+1)) }
         if offline || mode=="immediate" {
@@ -141,7 +191,7 @@ priv fn run_scoped(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],mo
         team[i].task,team[i].state,team[i].wake,team[i].done)
 }
 priv fn run_child(mut w:Level,mut p:Player,mut f:Frame,a:Art,b:[u8],d:[Lump],mode:str,level:u64,
-    fixed:Level,team:[Lane],i:u64,task:std.sync.Mutex<Pending>,state:std.sync.Atomic<u64>,
+    fixed:Level,team:[Lane],i:u64,task:std.sync.Mutex<BandJob>,state:std.sync.Atomic<u64>,
     wake:std.sync.Channel<u8>,done:std.sync.Channel<u8>) -> Result<u8,std.sys.IoError>
     needs { Sdl,std.tasks.Tasks,std.sys.Stdio,std.sys.Fs } {
     scope {

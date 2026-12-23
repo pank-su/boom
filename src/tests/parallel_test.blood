@@ -28,6 +28,9 @@ test "parallel viewport preserves portal cuts, sprite seams, tints and HUD" {
     let f=frame()
     let out=frame()
     let bands=render_bands()
+    let tiles:Vec<Frame>=[]
+    for id in 0..5u64 { tiles.push(live_tile(id,5)) }
+    let cuts=[0u64,32,104,200,248,320]
     provide { std.tasks.PoolTasks } {
         for i in 0..7u64 {
             w.yaw=i.to_f64()*0.49
@@ -38,6 +41,21 @@ test "parallel viewport preserves portal cuts, sprite seams, tints and HUD" {
             draw(mut f,w,a,p)
             draw_native(mut out,mut bands,w,a,p)
             for k in 0..64000u64 { assert f.color[k]==out.color[k] }
+            // Reuse the same backing buffers as the boundaries cross global bins.
+            let costs=[30000u64,10000+i*15000,0,50000,100000-i*12000]
+            for id in 0..5u64 {
+                tiles[id].origin=cuts[id]; tiles[id].pitch=cuts[id+1]-cuts[id]
+                project_mobs(mut tiles[id].mobs,w,a,p.z+41.0+1.6*p.bob.sin())
+                draw_projected(mut tiles[id],w,w,a,p)
+                for y in 0..168u64 {
+                    for x in cuts[id]..cuts[id+1] {
+                        let local=y*tiles[id].pitch+x-cuts[id]
+                        assert tiles[id].color[local]==f.color[y*320+x]
+                        assert tiles[id].depth[local]==f.depth[y*320+x]
+                    }
+                }
+            }
+            balance(mut cuts,costs)
         }
     }
 }

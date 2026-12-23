@@ -12,11 +12,11 @@ pub fn hud_key(p:Player) -> HudKey {
 }
 // Created once per level and bound to its output frame. Only the menu writes
 // over the HUD between frames; invalidate the key when it does.
-pub struct NativeView { bands:Vec<Frame>, last:Option<HudKey> }
+pub struct NativeView { cuts:[u64;6],bands:Vec<Frame>, last:Option<HudKey> }
 pub fn render_bands() -> NativeView {
     let bands:Vec<Frame>=[]
     for i in 0..8u64 { bands.push(viewport(i*2,2)) }
-    NativeView { bands:move bands,last:.None }
+    NativeView { cuts:[0,0,0,0,0,0],bands:move bands,last:.None }
 }
 
 // Only the colour image crosses the join. Depth tests finish inside each band;
@@ -32,10 +32,15 @@ pub fn draw_native(mut f:Frame,mut view:NativeView,w:Level,a:Art,p:Player) needs
 }
 
 pub fn draw_hud(mut f:Frame,mut view:NativeView,a:Art,p:Player) {
+    cached_bar(mut f,mut view.last,a,p)
+}
+// The key belongs to one target and one level. Scene drawing never touches
+// the bottom 32 rows; invalidate it when another overlay covers them.
+pub fn cached_bar(mut f:Frame,mut last:Option<HudKey>,a:Art,p:Player) {
     let key=hud_key(p)
-    if view.last is .Some(old) { if key==old { return } }
+    if last is .Some(old) { if key==old { return } }
     status_bar(mut f,a,p)
-    view.last=.Some(move key)
+    last=.Some(move key)
 }
 
 pub fn native_menu(mut f:Frame,mut view:NativeView,a:Art,selected:u64,clock:u64) {
@@ -52,10 +57,14 @@ priv fn draw_bands(mut f:Frame,mut bands:Vec<Frame>,w:Level,a:Art,p:Player) need
 }
 
 pub fn merge_band(mut f:Frame,band:Frame) {
-    let pitch=band.pitch
+    merge_rows(mut f.color.slice_mut(0,53760),band.color,band.origin,band.pitch)
+}
+@overflow(wrap)
+pub fn merge_rows(mut dst:[u32],src:[u32],origin:u64,pitch:u64) {
+    assert origin<320 && pitch<=320-origin
     for y in 0..168u64 {
-        let begin=y*320+band.origin
-        let src=y*pitch
-        let _=std.slice.copy_from(mut f.color.slice_mut(begin,begin+pitch),band.color[src..src+pitch])
+        let d=y*320+origin
+        let s=y*pitch
+        let _=std.slice.copy_from(mut dst[d..d+pitch],src[s..s+pitch])
     }
 }

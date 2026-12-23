@@ -1,0 +1,79 @@
+namespace doomport
+
+test "bands crossing global bin edges retain every ray in its original bin" {
+    for first in [0u64,1,7,18,19,20,127,245,297,319] {
+        for width in [1u64,16,20,41,57,64,76,80,87,96] {
+            let pitch=std.num.min(width,320-first)
+            let f=viewport_pixels(first,pitch)
+            assert f.origin==first && f.pitch==pitch
+            let bins=tile_bins(first,pitch)
+            assert bins.first==first/20 && bins.count==1+(first+pitch-1)/20-bins.first
+            for i in 0..pitch { assert bins.first+(bins.skip+i)/20==(first+i)/20 }
+        }
+    }
+}
+
+test "slow worker gives up columns without gaps or overflow" {
+    let edges=[0u64,64,128,192,256,320]
+    let times=[40000u64,40000,40000,40000,80000]
+    balance(mut edges,times)
+    assert edges[4]>256
+    let initial=edges
+    balance(mut edges,[0u64,0,0,0,0])
+    for j in 0..6u64 { assert initial[j]==edges[j] }
+    for k in 0..500u64 {
+        times[(k+2)%5]=if k%19==0 { 0u64 } else { (k%31)*75000 }
+        balance(mut edges,times)
+        assert edges[0]==0 && edges[5]==320
+        for i in 0..5u64 {
+            assert edges[i]%4==0
+            assert edges[i+1]>=edges[i]+32 && edges[i+1]<=edges[i]+96
+        }
+    }
+}
+
+
+test "projected sprites keep the source order and preserve clipped widths" {
+    let a=Art { images:[],ids:Map.new(),rgb:Vec.filled<u32>(8192,0),sky:0 }
+    a.images.push(blank(1,1)); a.images.push(blank(64,64)); a.images.push(blank(32,32))
+    let w=empty_level()
+    let t=create_actor(3004,160.0,0.0,0.0,0,false,ActorClock { lastlook:0,tics:3,reaction:0 })
+    t.pic=2; w.things.push(t); t.pic=1; w.things.push(t)
+    t.x= -160.0; w.things.push(t)
+    let list:Vec<Billboard>=[]
+    project_mobs(mut list,w,a,41.0)
+    assert list.len()==2 && list[0].pic==2 && list[1].pic==1
+    assert list[0].width==32 && list[1].width==64
+    w.yaw=std.f64.PI
+    project_mobs(mut list,w,a,41.0)
+    assert list.len()==1 && list[0].pic==1
+}
+
+test "row merge respects odd left edges and unaligned tails without touching HUD" {
+    let target=frame()
+    for pitch in [1u64,13,16,24,32,36,64,76,80,92,96] {
+        let tile=viewport_pixels(11,pitch)
+        for i in 0..pitch*168 { tile.color[i]=(i+1).to_u32() }
+        merge_rows(mut target.color.slice_mut(0,53760),tile.color,11,pitch)
+        for y in 0..168u64 {
+            let start=y*320+11
+            assert target.color[start-1]==0 && target.color[start+pitch]==0
+            for x in 0..pitch { assert target.color[start+x]==(y*pitch+x+1).to_u32() }
+        }
+        assert target.color[53760]==0
+    }
+}
+
+test "projection retains a clipped sprite and culls missing and offscreen pictures" {
+    let a=Art { images:[],ids:Map.new(),rgb:Vec.filled<u32>(8192,0),sky:0 }
+    a.images.push(blank(1,1)); a.images.push(blank(64,64))
+    let w=empty_level()
+    let t=create_actor(3004,160.0,170.0,0.0,0,false,ActorClock { lastlook:0,tics:3,reaction:0 })
+    t.pic=1
+    let b=project_mob(t,w,a,41.0,1.0,0.0)
+    if b is .Some(m) { assert m.sx== -10 && m.width==64 } else { assert false }
+    t.y= -160.0
+    assert project_mob(t,w,a,41.0,1.0,0.0).is_none()
+    t.y=0.0; t.pic=0
+    assert project_mob(t,w,a,41.0,1.0,0.0).is_none()
+}

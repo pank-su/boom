@@ -29,7 +29,7 @@ pub fn prepare_rows(mut rows:[PlaneRow],h:f64) {
 }
 
 pub struct Frame {
-    rows:Vec<PlaneRow>,
+    mobs:Vec<Billboard>,rows:Vec<PlaneRow>,
     origin:u64, pitch:u64,
     color:Vec<u32>, depth:Vec<f64>, projection:Projection
 }
@@ -54,7 +54,7 @@ pub fn band_mask(az:f64,ax:f64,bz:f64,bx:f64,offset:u64,n:u64,left:f64,right:f64
     if ax<left*az-0.01 && bx<left*bz-0.01 { return 0 }
     if ax>right*az+0.01 && bx>right*bz+0.01 { return 0 }
     if n==2 {
-        let mid=left+0.125
+        let mid=(offset+1).to_f64()*0.125-1.0
         if ax<mid*az-0.01 && bx<mid*bz-0.01 { return 1 }
         if ax>mid*az+0.01 && bx>mid*bz+0.01 { return 2 }
         return 3
@@ -63,11 +63,12 @@ pub fn band_mask(az:f64,ax:f64,bz:f64,bx:f64,offset:u64,n:u64,left:f64,right:f64
 }
 priv fn prepare(mut f:Projection,pitch:u64,origin:u64,w:Level,geometry:Level,sec:u64,dx:f64,dy:f64) {
     f.seen[sec]=f.generation
-    let n=pitch/20
-    let base=sec*n
-    let offset=origin/20
-    let left=offset.to_f64()*0.125-1.0
-    let right=left+n.to_f64()*0.125
+    let bins=tile_bins(origin,pitch)
+    let n=bins.count
+    let base=sec*bin_stride(n)
+    let offset=bins.first
+    let left=origin.to_f64()/160.0-1.0
+    let right=left+pitch.to_f64()/160.0
     for k:u64 in 0..n { f.bins[base+k].clear() }
     for id in geometry.links[sec] {
         let e=geometry.lines[id]
@@ -86,11 +87,24 @@ priv fn prepare(mut f:Projection,pitch:u64,origin:u64,w:Level,geometry:Level,sec
         }
     }
 }
-// Render bands cover an integral number of the 16 projection bins.
+// Visible columns can start or end inside a global 20-column bin.
+@derive(Copy)
+pub struct TileBins { first:u64,count:u64,skip:u64 }
+@inline(always)
+pub fn tile_bins(origin:u64,pitch:u64) -> TileBins {
+    TileBins { first:origin/20,count:(origin%20+pitch+19)/20,skip:origin%20 }
+}
+// A live band is at most 96 columns wide and can straddle six bins.
+// A stable stride lets its per-sector allocations survive boundary changes.
+@inline(always)
+priv fn bin_stride(count:u64) -> u64 { std.num.max(6u64,count) }
 pub fn viewport(first:u64,count:u64) -> Frame {
     assert count>0 && first<16 && count<=16-first
-    let pitch=count*20
-    Frame { rows:Vec.filled<PlaneRow>(336,PlaneRow { distance:0.0,fade:0 }),origin:first*20,pitch,color:Vec.filled<u32>(pitch*200,0),depth:Vec.filled<f64>(pitch*200,0.0),projection:Projection { bins:[],seen:[],generation:0 } }
+    viewport_pixels(first*20,count*20)
+}
+pub fn viewport_pixels(origin:u64,pitch:u64) -> Frame {
+    assert pitch>0 && origin<320 && pitch<=320-origin
+    Frame { mobs:[],rows:Vec.filled<PlaneRow>(336,PlaneRow { distance:0.0,fade:0 }),origin,pitch,color:Vec.filled<u32>(pitch*200,0),depth:Vec.filled<f64>(pitch*200,0.0),projection:Projection { bins:[],seen:[],generation:0 } }
 }
 pub fn frame() -> Frame { viewport(0,16) }
 @inline(always)
@@ -234,7 +248,8 @@ priv fn column(mut pixels:[u32],mut depths:[f64],pitch:u64,origin_x:u64,mut f:Pr
         let t=100000.0
         let hit=NONE
         if f.seen[sec]!=f.generation { prepare(mut f,pitch,origin_x,w,geometry,sec,dx,dy) }
-        for edge in f.bins[sec*(pitch/20)+r.col/20] {
+        let bins=tile_bins(origin_x,pitch)
+        for edge in f.bins[sec*bin_stride(bins.count)+(bins.skip+r.col)/20] {
             // The entry edge has the same distance and cannot beat near.
             if edge.id==entered { continue }
             let dist=projected_hit(edge,r.vx,r.vy)
@@ -290,7 +305,10 @@ pub fn view_level(mut f:Frame,a:Art,w:Level,geometry:Level,eye:f64) {
     f.projection.generation+=1
     while f.projection.seen.len()<w.rooms.len() {
         f.projection.seen.push(0)
-        for k:u64 in 0..f.pitch/20 { f.projection.bins.push([]) }
+    }
+    let total_bins=bin_stride(tile_bins(f.origin,f.pitch).count)*w.rooms.len()
+    while f.projection.bins.len()<total_bins {
+        f.projection.bins.push([])
     }
     // Borrow both writable slices once. No per-pixel ownership checks.
     let count=f.pitch*168

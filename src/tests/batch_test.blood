@@ -45,3 +45,32 @@ test "offline snapshots preserve scene order, transient lights, sprites and part
     }
     assert checked==7 && batch.count==0
 }
+
+test "a reused queue slot keeps its own status bar and refreshes on damage" {
+    let a=Art { images:[],ids:Map.new(),rgb:Vec.filled<u32>(8192,0),sky:0 }
+    a.images.push(blank(1,1))
+    let icon=blank(1,1)
+    icon.data[0]=1; a.rgb[1]=0x123456
+    a.images.push(move icon); a.ids.insert(tag("STFOUCH0"),1)
+    let w=empty_level()
+    w.leaves.push(0); w.links.push([])
+    w.rooms.push(Room { low:0.0,high:128.0,floor_pic:0,ceil_pic:0,light:190,group:0,special:0,target:128.0 })
+    let p=player(0.0)
+    let q=render_queue(2)
+    let face=170u64*320+148
+    provide { std.tasks.PoolTasks } {
+        for n in 0..3u64 {
+            p.pain=if n==2 { 1 } else { 0 }
+            enqueue(mut q,w,p,n)
+            p.pain=if n==2 { 0 } else { 1 }
+            enqueue(mut q,w,p,n+1)
+            render_pending(mut q,w,a)
+            for k in 0..2u64 {
+                let expected=if (n==2)!=(k==1) { 0x123456u32 } else { 0u32 }
+                assert q.items[k].image.color[face]==expected
+                assert q.items[k].last.is_some()
+            }
+            q.count=0
+        }
+    }
+}
